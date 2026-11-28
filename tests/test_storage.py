@@ -37,8 +37,12 @@ async def test_postgres_preserves_pending_reminders_and_accepts_an_answer_once()
         assert await restarted.record_answer(chat_id + 1, current.id, 0) is None
 
         bot = AsyncMock()
-        await send_due_reminders(bot, restarted)
-        await send_due_reminders(bot, restarted)
+        await send_due_reminders(bot, restarted, frozenset({chat_id + 1}))
+        bot.send_message.assert_not_awaited()
+
+        allowed_user_ids = frozenset({chat_id})
+        await send_due_reminders(bot, restarted, allowed_user_ids)
+        await send_due_reminders(bot, restarted, allowed_user_ids)
         sent_to = [call.args[0] for call in bot.send_message.await_args_list]
         assert sent_to.count(chat_id) == 1
 

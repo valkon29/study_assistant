@@ -8,8 +8,15 @@ from .storage import Storage
 logger = logging.getLogger(__name__)
 
 
-async def send_due_reminders(bot: Bot, storage: Storage) -> None:
+async def send_due_reminders(
+    bot: Bot, storage: Storage, allowed_user_ids: frozenset[int]
+) -> None:
+    if not allowed_user_ids:
+        return
+
     for session in await storage.due_reminders():
+        if session.chat_id not in allowed_user_ids:
+            continue
         try:
             await bot.send_message(
                 session.chat_id,

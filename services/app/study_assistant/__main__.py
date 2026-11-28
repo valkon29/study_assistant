@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 from datetime import UTC
 
 import httpx
@@ -14,10 +15,26 @@ from .storage import Storage
 from .telegram import make_router
 
 
+def parse_allowed_user_ids(value: str) -> frozenset[int]:
+    if not value.strip():
+        return frozenset()
+
+    parts = [part.strip() for part in value.split(",")]
+    if any(not re.fullmatch(r"[1-9][0-9]{0,15}", part) for part in parts):
+        raise ValueError(
+            "TELEGRAM_ALLOWED_USER_IDS must be a comma-separated list "
+            "of numeric Telegram user IDs."
+        )
+    return frozenset(map(int, parts))
+
+
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     token = os.environ["TELEGRAM_BOT_TOKEN"]
+    allowed_user_ids = parse_allowed_user_ids(
+        os.environ.get("TELEGRAM_ALLOWED_USER_IDS", "")
+    )
     storage = Storage(
         make_conninfo(
             host=os.environ.get("POSTGRES_HOST", "db"),
@@ -41,14 +58,14 @@ async def main() -> None:
             os.environ.get("LLM_MODEL"), search if tavily_key else None
         )
         dispatcher = Dispatcher(disable_fsm=True)
-        dispatcher.include_router(make_router(storage, quizzes))
+        dispatcher.include_router(make_router(storage, quizzes, allowed_user_ids))
 
         scheduler = AsyncIOScheduler(timezone=UTC)
         scheduler.add_job(
             send_due_reminders,
             "interval",
             minutes=1,
-            args=[bot, storage],
+            args=[bot, storage, allowed_user_ids],
             max_instances=1,
         )
         scheduler.start()

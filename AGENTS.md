@@ -20,6 +20,7 @@ Copy `.env.example` to `.env` and set these values.
 | Variable | Purpose |
 | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Bot token from BotFather |
+| `TELEGRAM_ALLOWED_USER_IDS` | Comma-separated numeric Telegram user IDs. An empty list blocks study commands, quiz buttons, and reminders for everyone. |
 | `POSTGRES_PASSWORD` | Database password shared through Compose |
 | `POSTGRES_DB`, `POSTGRES_USER` | Database and user names, both defaulting to `study_assistant` |
 | `LLM_MODEL` | Optional PydanticAI model name with an `openai:` or `anthropic:` prefix. Leave it empty to use a sample question. |
@@ -27,6 +28,8 @@ Copy `.env.example` to `.env` and set these values.
 | `TAVILY_API_KEY` | Optional web search for the model |
 
 Compose sets `POSTGRES_HOST=db`. The app checks for due reminders once a minute and sends one reminder for an unanswered quiz at or after 09:00 UTC on its deadline date.
+
+To get your Telegram user ID, send `/start` in a private chat with the bot. It shows your ID even before you have access. Ask each teammate to do the same and share their number with whoever manages the bot. Add the IDs to `.env` as `TELEGRAM_ALLOWED_USER_IDS=123456789,987654321` and run `docker compose up -d app` to apply the change.
 
 ## Development
 

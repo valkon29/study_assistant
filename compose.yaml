@@ -5,6 +5,7 @@ services:
       dockerfile: services/app/Dockerfile
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}
+      TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
       POSTGRES_HOST: db
       POSTGRES_DB: ${POSTGRES_DB:-study_assistant}
       POSTGRES_USER: ${POSTGRES_USER:-study_assistant}
