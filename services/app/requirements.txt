@@ -136,6 +136,10 @@ frozenlist==1.8.0 \
     # via
     #   aiohttp
     #   aiosignal
+fsrs==6.3.3 \
+    --hash=sha256:0e06323c564fdb429bf65f8d0d3d5ace05b19e005ac080f015dc8631ad3901e2 \
+    --hash=sha256:916ef5c7de96508c9077e1888b9786ef33babb3f59ac3108926cebfcaadccff6
+    # via study-assistant
 genai-prices==0.0.73 \
     --hash=sha256:64dfbbf55df91db6b74ff2b24ac752b8154952e0aed4e62868d6cd42710bf742 \
     --hash=sha256:ddad5b23dadd7aac8a58ab5af7506addb062114037e96427324703e50bc35077
@@ -385,6 +389,7 @@ typing-extensions==4.16.0 \
     #   aiosignal
     #   anthropic
     #   anyio
+    #   fsrs
     #   httpx2
     #   openai
     #   opentelemetry-api
