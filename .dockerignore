@@ -1,0 +1,11 @@
+**
+!services/
+!services/app/
+!services/app/Dockerfile
+!services/app/requirements.txt
+!services/app/study_assistant/
+!services/app/study_assistant/**
+!services/db/
+!services/db/migrations/
+!services/db/migrations/*.sql
+**/__pycache__/

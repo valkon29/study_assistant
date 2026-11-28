@@ -1,0 +1,38 @@
+# Study Assistant
+
+Run the project with Docker Compose. The first workflow is a private Telegram chat where a learner sets a goal, answers one practice question, sees feedback, and checks progress.
+
+## Services
+
+- `services/app/` contains the aiogram bot, PydanticAI quiz generator, and APScheduler reminder job. Telegram delivers updates through long polling. Run one app instance per bot token.
+- `services/db/` contains migrations for PostgreSQL with pgvector. The app applies pending migrations at startup and connects to the database at `db` on the Compose network. The database volume keeps goals, quiz questions, answers, and pending reminders across restarts.
+
+Keep Telegram handlers in `telegram.py`, quiz generation and agent tools in `quiz.py`, and database access in `storage.py`. Use ordinary Python functions for application logic and PydanticAI tools for functions the model needs to call. Tavily search is an optional tool. An external provider can supply an MCP tool when its integration calls for one.
+
+## Environment
+
+Copy `.env.example` to `.env` and set these values.
+
+| Variable | Purpose |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Bot token from BotFather |
+| `POSTGRES_PASSWORD` | Database password shared through Compose |
+| `POSTGRES_DB`, `POSTGRES_USER` | Database and user names, both defaulting to `study_assistant` |
+| `LLM_MODEL` | Optional PydanticAI model name with an `openai:` or `anthropic:` prefix. Leave it empty to use a sample question. |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Set the key for the selected model provider |
+| `TAVILY_API_KEY` | Optional web search for the model |
+
+Compose sets `POSTGRES_HOST=db`. The app checks for due reminders once a minute and sends one reminder for an unanswered quiz at or after 09:00 UTC on its deadline date.
+
+## Development
+
+Run `docker compose up --build`, open the bot, and send `/start`. Use `/goal YYYY-MM-DD <goal>` with today or a future date in UTC. Answer with the inline buttons and run `/status`. Use `/next` to reopen the current question.
+
+For local development, install uv and run `uv sync --locked --python 3.12` to create `.venv/`. Run `uv run --locked pytest` and `uv run --locked ruff check .`. Set `TEST_POSTGRES_DSN` to a disposable PostgreSQL database with pgvector to include persistence and reminder checks.
+
+Declare Python dependencies in `pyproject.toml`. After a dependency change, run `uv lock` and refresh the Docker requirements with:
+
+```sh
+uv export --locked --no-dev --no-emit-project --format requirements-txt \
+  --output-file services/app/requirements.txt
+```
