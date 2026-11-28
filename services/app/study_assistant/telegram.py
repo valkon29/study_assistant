@@ -63,18 +63,34 @@ async def send_quiz(message: Message, session: StudySession) -> None:
     )
 
 
-def make_router(storage: Storage, quizzes: QuizGenerator) -> Router:
+def make_router(
+    storage: Storage, quizzes: QuizGenerator, allowed_user_ids: frozenset[int]
+) -> Router:
     router = Router()
     router.message.filter(F.chat.type == ChatType.PRIVATE)
     router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 
     @router.message(Command("start"))
     async def start(message: Message) -> None:
+        if message.from_user is None:
+            return
+        user_id = message.from_user.id
+        id_message = f"Your Telegram user ID is {user_id}."
+        if user_id not in allowed_user_ids:
+            await message.answer(f"{id_message}\nAsk the bot administrator to add you.")
+            return
         await message.answer(
-            f"{GOAL_USAGE}\nUse /status to see progress or /next to resume."
+            f"{GOAL_USAGE}\nUse /status to see progress or /next to resume.\n\n"
+            f"{id_message}"
         )
 
-    @router.message(Command("goal"))
+    study = Router()
+    allowed_sender = F.from_user.id.in_(allowed_user_ids)
+    study.message.filter(allowed_sender)
+    study.callback_query.filter(allowed_sender)
+    router.include_router(study)
+
+    @study.message(Command("goal"))
     async def set_goal(message: Message, command: CommandObject) -> None:
         try:
             deadline, goal = parse_goal(command.args or "")
@@ -98,7 +114,7 @@ def make_router(storage: Storage, quizzes: QuizGenerator) -> Router:
             )
         await send_quiz(message, session)
 
-    @router.message(Command("status"))
+    @study.message(Command("status"))
     async def status(message: Message) -> None:
         session = await storage.latest_session(message.chat.id)
         if session is None:
@@ -114,7 +130,7 @@ def make_router(storage: Storage, quizzes: QuizGenerator) -> Router:
             f"{session.goal}\nDue {session.deadline.isoformat()}\n\n{progress}"
         )
 
-    @router.message(Command("next"))
+    @study.message(Command("next"))
     async def next_question(message: Message) -> None:
         session = await storage.latest_session(message.chat.id)
         if session is None:
@@ -126,7 +142,7 @@ def make_router(storage: Storage, quizzes: QuizGenerator) -> Router:
         else:
             await send_quiz(message, session)
 
-    @router.callback_query(QuizAnswer.filter())
+    @study.callback_query(QuizAnswer.filter())
     async def answer(callback: CallbackQuery, callback_data: QuizAnswer) -> None:
         if not isinstance(callback.message, Message):
             await callback.answer("Use /next to open the current quiz.")
