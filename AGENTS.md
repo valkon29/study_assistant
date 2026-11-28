@@ -9,6 +9,10 @@ Run the project with Docker Compose. The first workflow is a private Telegram ch
 
 Keep Telegram handlers in `telegram.py`, quiz generation and agent tools in `quiz.py`, and database access in `storage.py`. Use ordinary Python functions for application logic and PydanticAI tools for functions the model needs to call. Tavily search is an optional tool. An external provider can supply an MCP tool when its integration calls for one.
 
+## Agent workflows
+
+When changing model behavior, prompts, tool descriptions, or model outputs, use the project workflow skill for local defaults. Use the PydanticAI skill for framework guidance and examples. [Study Assistant agent workflows](.agents/skills/study-assistant-agent-workflows/SKILL.md) · [Building PydanticAI agents](.agents/skills/building-pydantic-ai-agents/SKILL.md)
+
 ## Environment
 
 Copy `.env.example` to `.env` and set these values.
