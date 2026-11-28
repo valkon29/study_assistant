@@ -11,7 +11,7 @@ Keep Telegram handlers in `telegram.py`, quiz generation and agent tools in `qui
 
 ## Agent workflows
 
-When changing model behavior, prompts, tool descriptions, or model outputs, use the project workflow skill. [Study Assistant agent workflows](.agents/skills/study-assistant-agent-workflows/SKILL.md)
+When changing model behavior, prompts, tool descriptions, or model outputs, use the project workflow skill for local defaults. Use the PydanticAI skill for framework guidance and examples. [Study Assistant agent workflows](.agents/skills/study-assistant-agent-workflows/SKILL.md) · [Building PydanticAI agents](.agents/skills/building-pydantic-ai-agents/SKILL.md)
 
 ## Environment
 
