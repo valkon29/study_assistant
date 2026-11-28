@@ -4,9 +4,22 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from aiogram import Bot, Dispatcher
 from aiogram.methods import AnswerCallbackQuery, SendMessage
+from study_assistant.__main__ import parse_allowed_user_ids
 from study_assistant.models import StudySession
 from study_assistant.quiz import QuizGenerator
 from study_assistant.telegram import make_router, parse_goal
+
+
+def test_parses_telegram_allowlist():
+    assert parse_allowed_user_ids("") == frozenset()
+    assert parse_allowed_user_ids("  ") == frozenset()
+    assert parse_allowed_user_ids("42, 4503599627370495,42") == {42, 4503599627370495}
+
+
+@pytest.mark.parametrize("value", ["42,typo", "42,", "-42", "0", "@teammate"])
+def test_rejects_invalid_telegram_allowlist(value):
+    with pytest.raises(ValueError, match="TELEGRAM_ALLOWED_USER_IDS"):
+        parse_allowed_user_ids(value)
 
 
 @pytest.mark.parametrize(
@@ -38,7 +51,7 @@ async def test_telegram_quiz_flow():
         return_value=session.model_copy(update={"selected_option": 0})
     )
     dispatcher = Dispatcher(disable_fsm=True)
-    dispatcher.include_router(make_router(storage, quizzes))
+    dispatcher.include_router(make_router(storage, quizzes, frozenset({42, 123})))
     user = {"id": 42, "is_bot": False, "first_name": "Learner"}
     message = {
         "message_id": 1,
@@ -86,3 +99,56 @@ async def test_telegram_quiz_flow():
         bot, {"update_id": 3, "message": {**message, "text": "/status"}}
     )
     assert "Quiz complete · incorrect" in telegram.await_args.args[1].text
+
+
+@pytest.mark.parametrize("allowed_user_ids", [frozenset(), frozenset({42})])
+async def test_unlisted_sender_gets_only_their_id(allowed_user_ids):
+    telegram = AsyncMock(return_value=True)
+    bot = Bot("123:test-token", session=telegram)
+    storage = AsyncMock()
+    quizzes = AsyncMock()
+    dispatcher = Dispatcher(disable_fsm=True)
+    dispatcher.include_router(make_router(storage, quizzes, allowed_user_ids))
+    user = {"id": 99, "is_bot": False, "first_name": "Visitor"}
+    message = {
+        "message_id": 1,
+        "date": int(datetime.now(UTC).timestamp()),
+        "chat": {"id": 42, "type": "private"},
+        "from": user,
+    }
+
+    await dispatcher.feed_raw_update(
+        bot, {"update_id": 1, "message": {**message, "text": "/start"}}
+    )
+    telegram.assert_awaited_once()
+    response = telegram.await_args.args[1]
+    assert (
+        response.text
+        == "Your Telegram user ID is 99.\nAsk the bot administrator to add you."
+    )
+    telegram.reset_mock()
+
+    deadline = (datetime.now(UTC) + timedelta(days=1)).date()
+    for update_id, command in enumerate(
+        (f"/goal {deadline} Learn Python", "/status", "/next"), start=2
+    ):
+        await dispatcher.feed_raw_update(
+            bot, {"update_id": update_id, "message": {**message, "text": command}}
+        )
+    await dispatcher.feed_raw_update(
+        bot,
+        {
+            "update_id": 5,
+            "callback_query": {
+                "id": "answer",
+                "from": user,
+                "message": {**message, "text": "Quiz"},
+                "chat_instance": "test-chat",
+                "data": "quiz:1:0",
+            },
+        },
+    )
+
+    telegram.assert_not_awaited()
+    assert not quizzes.mock_calls
+    assert not storage.mock_calls
