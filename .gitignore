@@ -8,3 +8,4 @@ __pycache__/
 .ruff_cache/
 .coverage
 .DS_Store
+.study-blobs/

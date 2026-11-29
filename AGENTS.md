@@ -1,13 +1,14 @@
 # Study Assistant
 
-Run the project with Docker Compose. The first workflow is a private Telegram chat where a learner sets a goal, answers one practice question, sees feedback, and checks progress.
+Run the project with Docker Compose. The MVP runs in private Telegram chats. Each learner can set one active goal, follow a roadmap with prerequisites, upload materials, ask for cited help, and pass lesson checkpoints.
 
 ## Services
 
-- `services/app/` contains the aiogram bot, PydanticAI quiz generator, and APScheduler reminder job. Telegram delivers updates through long polling. Run one app instance per bot token.
-- `services/db/` contains migrations for PostgreSQL with pgvector. The app applies pending migrations at startup and connects to the database at `db` on the Compose network. The database volume keeps goals, quiz questions, answers, and pending reminders across restarts.
+- `app` receives Telegram updates through aiogram long polling. Run one poller per token.
+- `worker` shares the app image and handles durable study jobs and chat reminders. A private volume holds uploaded originals.
+- `db` uses PostgreSQL with pgvector. Startup applies migrations in `services/db/migrations/`. The database volume keeps lesson graphs, files and citations metadata, attempts, and jobs across restarts.
 
-Keep Telegram handlers in `telegram.py`, quiz generation and agent tools in `quiz.py`, and database access in `storage.py`. Use ordinary Python functions for application logic and PydanticAI tools for functions the model needs to call. Tavily search is an optional tool. An external provider can supply an MCP tool when its integration calls for one.
+The MVP entry points are in `mvp_runtime.py`, the learning workflow in `mvp.py`, and the feature boundaries in [developer tasks](tasks/README.md). The single-question experiment remains available through the `legacy` entry point. Use ordinary Python for state transitions and PydanticAI for typed model responses.
 
 ## Agent workflows
 
@@ -23,18 +24,28 @@ Copy `.env.example` to `.env` and set these values.
 | `TELEGRAM_ALLOWED_USER_IDS` | Comma-separated numeric Telegram user IDs. An empty list blocks study commands, quiz buttons, and reminders for everyone. |
 | `POSTGRES_PASSWORD` | Database password shared through Compose |
 | `POSTGRES_DB`, `POSTGRES_USER` | Database and user names, both defaulting to `study_assistant` |
-| `GEMINI_API_KEY` | Enables quiz generation with Gemma 4 31B through the Gemini API. Use a key from a Gemini API project with Free Tier access for Gemma. |
-| `LLM_MODEL` | Optional override with a `google:`, `openai:`, or `anthropic:` prefix. Leave both `LLM_MODEL` and `GEMINI_API_KEY` empty for the sample question. |
+| `GEMINI_API_KEY` | Enables structured generation with Gemma 4 31B through the Gemini API. Use a key from a Gemini API project with Free Tier access for Gemma. |
+| `LLM_MODEL` | Optional override with a `google:`, `openai:`, or `anthropic:` prefix. Leave both `LLM_MODEL` and `GEMINI_API_KEY` empty for the bundled examples. |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Set the key for the selected model provider |
-| `TAVILY_API_KEY` | Optional web search for the model |
+| `TAVILY_API_KEY` | Optional live web discovery for lesson materials |
 
-Compose sets `POSTGRES_HOST=db`. The app checks for due reminders once a minute and sends one reminder for an unanswered quiz at or after 09:00 UTC on its deadline date.
+Compose sets `POSTGRES_HOST=db`. By default the worker sends chat reminders at 09:00 in the goal time zone on the day before a deadline. Learners can change the time or opt out with `/settings`.
 
-To get your Telegram user ID, send `/start` in a private chat with the bot. It shows your ID even before you have access. Ask each teammate to do the same and share their number with whoever manages the bot. Add the IDs to `.env` as `TELEGRAM_ALLOWED_USER_IDS=123456789,987654321` and run `docker compose up -d app` to apply the change.
+To get your Telegram user ID, send `/start` in a private chat with the bot. It shows your ID even before you have access. Ask each teammate to do the same and share their number with whoever manages the bot. Add the IDs to `.env` as `TELEGRAM_ALLOWED_USER_IDS=123456789,987654321` and run `docker compose up -d app worker` to apply the change.
 
 ## Development
 
-Run `docker compose up --build`, open the bot, and send `/start`. Use `/goal YYYY-MM-DD <goal>` with today or a future date in UTC. Answer with the inline buttons and run `/status`. Use `/next` to reopen the current question.
+Run `docker compose up --build`, open the bot, and send `/start`. Use `/goal <topic>` for guided intake or start with `/demo nlp` or `/demo course` while AI credentials are empty. Use `/roadmap`, `/library`, `/progress`, and `/next` to study. Send an uploaded syllabus with the caption `syllabus` and a course handout with `course`. Use `/rules course-only` to require course materials.
+
+With a database password in `.env`, the terminal interface runs without Telegram or model credentials.
+
+```sh
+docker compose up -d db
+docker compose run --build --rm worker python -m study_assistant cli '/demo nlp'
+docker compose run --rm worker python -m study_assistant cli /next
+```
+
+Pass `--action <value>` to use a printed button. The terminal uses a separate learner identity. Use `--learner -2` for a second identity. See the [architecture](architecture.md) for workflow and storage details.
 
 For local development, install uv and run `uv sync --locked --python 3.12` to create `.venv/`. Run `uv run --locked pytest` and `uv run --locked ruff check .`. Set `TEST_POSTGRES_DSN` to a disposable PostgreSQL database with pgvector to include persistence and reminder checks.
 

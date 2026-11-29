@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.11,<3",
+    "pypdf>=6,<8",
     "pydantic-ai-slim[anthropic,google,openai]>=1,<2",
 ]
 

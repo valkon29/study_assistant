@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+import sys
 from datetime import UTC
 
 import httpx
@@ -45,7 +46,7 @@ def configured_model() -> str | GoogleModel | None:
     return GoogleModel(model_name, provider=GoogleProvider(api_key=api_key))
 
 
-async def main() -> None:
+async def legacy_main() -> None:
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     token = os.environ["TELEGRAM_BOT_TOKEN"]
@@ -91,6 +92,31 @@ async def main() -> None:
             )
         finally:
             scheduler.shutdown(wait=False)
+
+
+async def main() -> None:
+    from .mvp_runtime import run_bot, run_cli, run_worker
+
+    logging.basicConfig(level=logging.INFO)
+    for name in ("httpx", "httpx2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    mode = sys.argv[1] if len(sys.argv) > 1 else "bot"
+    if mode == "cli":
+        await run_cli(sys.argv[2:])
+        return
+    if mode == "legacy":
+        await legacy_main()
+        return
+    if mode not in {"bot", "worker"}:
+        raise SystemExit("Use bot, worker, cli or legacy.")
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not token:
+        raise SystemExit("Set TELEGRAM_BOT_TOKEN for Telegram or run the cli command.")
+    allowed = parse_allowed_user_ids(os.environ.get("TELEGRAM_ALLOWED_USER_IDS", ""))
+    if mode == "bot":
+        await run_bot(token, allowed)
+    else:
+        await run_worker(token, allowed, configured_model())
 
 
 if __name__ == "__main__":

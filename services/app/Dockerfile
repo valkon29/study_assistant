@@ -9,6 +9,7 @@ COPY services/app/requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 COPY services/app/study_assistant services/app/study_assistant
 COPY services/db/migrations services/db/migrations
+RUN mkdir -p /app/study-blobs && chown 10001:10001 /app/study-blobs
 
 USER 10001:10001
 CMD ["python", "-m", "study_assistant"]

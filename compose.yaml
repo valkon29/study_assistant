@@ -1,24 +1,35 @@
+x-study-service: &study-service
+  build:
+    context: .
+    dockerfile: services/app/Dockerfile
+  environment:
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
+    POSTGRES_HOST: db
+    POSTGRES_DB: ${POSTGRES_DB:-study_assistant}
+    POSTGRES_USER: ${POSTGRES_USER:-study_assistant}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    STUDY_BLOB_DIR: /app/study-blobs
+    LLM_MODEL: ${LLM_MODEL:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+  depends_on:
+    db:
+      condition: service_healthy
+  volumes:
+    - study-blobs:/app/study-blobs
+  restart: unless-stopped
+
 services:
   app:
-    build:
-      context: .
-      dockerfile: services/app/Dockerfile
-    environment:
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}
-      TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
-      POSTGRES_HOST: db
-      POSTGRES_DB: ${POSTGRES_DB:-study_assistant}
-      POSTGRES_USER: ${POSTGRES_USER:-study_assistant}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      LLM_MODEL: ${LLM_MODEL:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: unless-stopped
+    <<: *study-service
+    command: ["python", "-m", "study_assistant", "bot"]
+
+  worker:
+    <<: *study-service
+    command: ["python", "-m", "study_assistant", "worker"]
 
   db:
     image: pgvector/pgvector:0.8.7-pg17-bookworm
@@ -37,3 +48,4 @@ services:
 
 volumes:
   postgres-data:
+  study-blobs:
