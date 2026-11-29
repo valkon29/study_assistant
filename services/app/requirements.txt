@@ -417,6 +417,10 @@ pydantic-graph==1.107.11 \
     --hash=sha256:38d4393e39227e54c5d1a60b7770e0612386135c75b1b1b40b7e82fce6e59d47 \
     --hash=sha256:bc44a546e61a6123ca74f93bf39627571895b5d8f675d3c8b5c0686f1f81d210
     # via pydantic-ai-slim
+pypdf==7.2.0 \
+    --hash=sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1 \
+    --hash=sha256:b2c637b6f0be3def1f762fd8be20118736bafdffc75badab80db003d7a9ed110
+    # via study-assistant
 regex==2026.11.25 \
     --hash=sha256:036ae3dd8d501bd3b4daa47b17a2c1e4450b9707bf8e44b0a9b57d25ddd4c1b0 \
     --hash=sha256:0cbe655d0760f0c35b3bc96b735958482299e38628c34c7f984e37ee646c0f3b \

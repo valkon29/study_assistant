@@ -1,0 +1,1535 @@
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from pydantic import ValidationError
+
+from .generation import GenerationError, StudyGenerator
+from .library import (
+    BUNDLED_COURSE_NOTES,
+    BUNDLED_COURSE_SYLLABUS,
+    Evidence,
+    Library,
+    LibraryError,
+)
+from .mvp_jobs import Button, Reply, StudyRequest
+from .roadmap import (
+    Answer,
+    CourseSection,
+    Goal,
+    GoalRules,
+    GoalSettings,
+    Lesson,
+    PlanIssue,
+    RoadmapError,
+    StudyEvent,
+    build_roadmap,
+    current_checkpoint,
+    excluded_text,
+    get_lesson,
+    lesson_blockers,
+    progress,
+    publish_checkpoint,
+    require_studyable,
+    submit_attempt,
+)
+from .roadmap_store import GoalStore
+
+QUESTIONS = {
+    "target_outcome": "What should you be able to explain or do by the deadline?",
+    "starting_level": "What do you already know about this topic?",
+    "due_on": "When is your deadline? Use YYYY-MM-DD or enter a duration like 4 weeks.",
+    "weekly_minutes": "How many hours per week can you study?",
+}
+SETTINGS_FIELDS = frozenset(GoalSettings.model_fields)
+HELP = (
+    "/goal Topic starts guided intake. /demo nlp and /demo course load examples.\n"
+    "/roadmap, /library, /progress and /next show your study plan.\n"
+    "Send a file or /add URL to add material. Caption course files with 'course' or 'syllabus'.\n"
+    "/settings changes your deadline, weekly hours, time zone or reminder time.\n"
+    "/rules saves topic exclusions or a course-only rule. /ask sends a question."
+)
+
+
+class StudyApp:
+    def __init__(
+        self,
+        goals: GoalStore,
+        library: Library,
+        generator: StudyGenerator,
+        *,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self.goals = goals
+        self.library = library
+        self.generator = generator
+        self.clock = clock
+
+    async def handle(
+        self,
+        learner_id: int,
+        request: StudyRequest,
+        request_key: str,
+        *,
+        document: bytes | None = None,
+    ) -> Reply:
+        try:
+            return await self._handle(learner_id, request, request_key, document)
+        except RoadmapError as error:
+            return Reply(text=str(error))
+        except GenerationError as error:
+            return Reply(text=f"{error}\nUse /retry to try again.")
+        except LibraryError as error:
+            return Reply(text=str(error))
+        except (ValidationError, ValueError) as error:
+            if isinstance(error, ValidationError):
+                field = ".".join(map(str, error.errors()[0]["loc"]))
+                return Reply(
+                    text=f"Check the value for {field or 'the goal'}. Use /settings for input formats."
+                )
+            return Reply(text=str(error))
+
+    async def _handle(
+        self,
+        learner_id: int,
+        request: StudyRequest,
+        request_key: str,
+        document: bytes | None,
+    ) -> Reply:
+        if request.kind == "reminder":
+            return await self._reminder(learner_id, request)
+        if request.kind == "coverage":
+            await self._prefetch(learner_id, request)
+            return Reply(text="")
+        text = request.text.strip()
+        command, _, arg = text.partition(" ")
+        if command.startswith("/"):
+            command = command.split("@", 1)[0].lower()
+        goal = await self.goals.get(learner_id)
+        if command in {"/start", "/help"}:
+            model = self.generator.model
+            if model is None:
+                return Reply(
+                    text=f"{HELP}\n\nBundled examples are available without AI credentials."
+                )
+            provider = (
+                model
+                if isinstance(model, str)
+                else f"{model.system}:{model.model_name}"
+            )
+            return Reply(
+                text=f"{HELP}\n\nModel: {provider}. Relevant excerpts may be sent to this provider."
+            )
+        if command == "/demo":
+            return await self._demo(learner_id, goal, arg, request_key)
+        if command == "/goal":
+            return await self._start_goal(learner_id, goal, arg, request_key)
+        if goal is None:
+            return Reply(
+                text="Use /goal Topic to start or /demo nlp to try an example."
+            )
+        if request.action:
+            return await self._action(goal, request.action, request_key)
+        if command == "/archive":
+            await self._save(
+                goal, lambda current: setattr(current, "status", "archived")
+            )
+            return Reply(text="Goal archived. Use /goal to begin again.")
+        if document is not None or request.resource_id is not None:
+            return await self._upload(goal, request, document)
+        if command in {"/add", "/syllabus", "/coursefile"}:
+            if not arg:
+                return Reply(text=f"Use {command} followed by a public URL.")
+            return await self._upload(
+                goal, StudyRequest(text=command), None, url=arg.strip()
+            )
+        if command == "/settings":
+            return await self._settings(goal, arg)
+        if command == "/rules":
+            return await self._rules(goal, arg)
+        if command == "/outline":
+            return await self._set_outline(goal, arg)
+        if command == "/library":
+            return await self._library_view(goal)
+        if command == "/confirm":
+            return await self._confirm(goal)
+        if command == "/retry":
+            return (
+                await self._plan(goal)
+                if not self._valid_plan(goal)
+                else await self._next(goal, refresh=True)
+            )
+        if goal.status == "draft":
+            if command.startswith("/"):
+                return self._intake_view(goal)
+            return await self._answer_intake(goal, text, request_key)
+        if command == "/roadmap":
+            return self._roadmap_view(goal)
+        if command in {"/progress", "/status"}:
+            return self._progress_view(goal)
+        if command in {"/next", "/continue"}:
+            return await self._next(goal)
+        if command == "/quiz":
+            lesson_id = self._selected_lesson(goal)
+            return (
+                await self._quiz(goal, lesson_id)
+                if lesson_id
+                else await self._next(goal)
+            )
+        if command == "/ask" and arg:
+            return await self._tutor(goal, arg)
+        if (
+            text
+            and not command.startswith("/")
+            and goal.status in {"active", "completed"}
+        ):
+            return await self._tutor(goal, text)
+        return Reply(text=HELP)
+
+    async def _save(self, goal: Goal, change: Callable[[Goal], None]) -> Goal:
+        def update(current: Goal) -> None:
+            if current.version != goal.version:
+                raise RoadmapError(
+                    "stale", "The goal changed. Open /progress and try again."
+                )
+            change(current)
+
+        saved = await self.goals.mutate(goal.learner_id, goal.id, update)
+        if saved is None:
+            raise RoadmapError("missing_goal", "This goal is no longer available.")
+        return saved
+
+    async def _start_goal(
+        self, learner_id: int, current: Goal | None, message: str, key: str
+    ) -> Reply:
+        if current and current.status in {"draft", "active"}:
+            if current.status == "draft":
+                return self._intake_view(current)
+            return Reply(
+                text="Use /progress to resume your goal or /archive to make room for a new one."
+            )
+        topic = message.strip()
+        if not topic:
+            return Reply(text="Use /goal followed by the topic you want to study.")
+        due = None
+        leading, _, remaining = topic.partition(" ")
+        if remaining:
+            try:
+                due = date.fromisoformat(leading)
+            except ValueError:
+                pass
+            else:
+                topic = remaining
+        goal = await self.goals.create(learner_id, topic)
+        suggested = await self._suggest(goal, message)
+        if due:
+            suggested["due_on"] = due.isoformat()
+
+        def start(current: Goal) -> None:
+            current.draft.update(suggested, _started_request=key)
+
+        goal = await self._save(goal, start)
+        return self._intake_view(goal)
+
+    async def _suggest(self, goal: Goal, message: str) -> dict:
+        try:
+            result = await self.generator.intake(
+                goal.topic,
+                {k: v for k, v in goal.draft.items() if k in SETTINGS_FIELDS},
+                message=message,
+                local_today=self._today(goal),
+            )
+        except GenerationError:
+            return {}
+        proposed = result.proposed_fields.model_dump(mode="json", exclude_none=True)
+        fields = {
+            key: value for key, value in proposed.items() if key in SETTINGS_FIELDS
+        }
+        if "timezone" in fields:
+            try:
+                ZoneInfo(fields["timezone"])
+            except (ValueError, KeyError):
+                fields.pop("timezone")
+        if fields.get("weekly_minutes", 0) > 7 * 24 * 60:
+            fields.pop("weekly_minutes")
+        fields["_intake_questions"] = {
+            item.field: item.prompt
+            for item in result.questions
+            if item.field in QUESTIONS
+        }
+        fields["_intake_conflicts"] = [message[:250] for message in result.conflicts]
+        return fields
+
+    def _today(self, goal: Goal) -> date:
+        zone = (
+            goal.settings.timezone
+            if goal.settings
+            else goal.draft.get("timezone", "UTC")
+        )
+        return self.clock().astimezone(ZoneInfo(zone)).date()
+
+    @staticmethod
+    def _intake_view(goal: Goal) -> Reply:
+        lines = [goal.topic, *goal.draft.get("_intake_conflicts", [])]
+        for field, question in QUESTIONS.items():
+            if not goal.draft.get(field):
+                prompt = goal.draft.get("_intake_questions", {}).get(field, question)
+                return Reply(text="\n\n".join([*lines, prompt]))
+        lines = [
+            f"Goal · {goal.topic}",
+            *goal.draft.get("_intake_conflicts", []),
+            goal.draft["target_outcome"],
+            f"Deadline: {goal.draft['due_on']}",
+            f"Study time: {goal.draft['weekly_minutes'] / 60:g} hours per week",
+            f"Time zone: {goal.draft.get('timezone', 'UTC')}",
+            "Use /rules for topic exclusions or course-only study, or /settings to edit.",
+        ]
+        return Reply(
+            text="\n".join(lines),
+            buttons=[Button(label="Confirm goal", action=f"confirm:{goal.id.hex}")],
+        )
+
+    async def _answer_intake(self, goal: Goal, text: str, key: str) -> Reply:
+        if goal.draft.get("_last_intake_request") == key:
+            return self._intake_view(goal)
+        text_lower = text.casefold()
+        course_only = any(
+            phrase in text_lower
+            for phrase in (
+                "only course",
+                "course only",
+                "use only the course",
+                "only use the course",
+                "never use anything outside",
+                "no outside sources",
+                "don't use outside",
+            )
+        )
+        if course_only or any(
+            phrase in text_lower for phrase in ("skip ", "exclude ", "don't study ")
+        ):
+            suggestions = await self._suggest(goal, text)
+            if course_only:
+                rules = GoalRules.model_validate(goal.draft.get("rules", {}))
+                suggestions.setdefault("rules", rules.model_dump(mode="json"))
+                suggestions["rules"]["source_mode"] = "course_only"
+            if "rules" not in suggestions and text.casefold().startswith(
+                ("skip ", "exclude ")
+            ):
+                terms = text.split(" ", 1)[1]
+                return await self._rules(goal, f"exclude {terms}")
+            if "rules" in suggestions:
+                rules = GoalRules.model_validate(suggestions["rules"]).model_dump(
+                    mode="json"
+                )
+                goal = await self._save(
+                    goal,
+                    lambda current: current.draft.update(
+                        rules=rules, _last_intake_request=key
+                    ),
+                )
+                return self._intake_view(goal)
+        field = next((field for field in QUESTIONS if not goal.draft.get(field)), None)
+        if field is None:
+            return self._intake_view(goal)
+        value = self._parse_setting(goal, field, text)
+        goal = await self._save(
+            goal,
+            lambda current: current.draft.update(
+                {field: value, "_last_intake_request": key}
+            ),
+        )
+        return self._intake_view(goal)
+
+    def _parse_setting(self, goal: Goal, field: str, value: str):
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter a value to continue.")
+        if field == "due_on":
+            count, _, unit = value.partition(" ")
+            if count.isdecimal() and unit in {"day", "days", "week", "weeks"}:
+                days = int(count) * (7 if unit.startswith("week") else 1)
+                if not 1 <= days <= 3650:
+                    raise ValueError("Choose a duration from one day to ten years.")
+                return (self._today(goal) + timedelta(days=days - 1)).isoformat()
+            try:
+                return date.fromisoformat(value).isoformat()
+            except ValueError as error:
+                raise ValueError(
+                    "Use a deadline like 2027-01-31 or a duration like 4 weeks."
+                ) from error
+        if field == "weekly_minutes":
+            try:
+                minutes = round(
+                    float(value.removesuffix(" hours").replace(",", ".")) * 60
+                )
+            except (ValueError, OverflowError) as error:
+                raise ValueError(
+                    "Enter your weekly study time in hours, for example 6."
+                ) from error
+            if not 1 <= minutes <= 7 * 24 * 60:
+                raise ValueError(
+                    "Choose a weekly budget between one minute and 168 hours."
+                )
+            return minutes
+        if field == "timezone":
+            try:
+                ZoneInfo(value)
+            except (KeyError, ValueError) as error:
+                raise ValueError(
+                    "Use a time zone like Europe/Moscow or UTC."
+                ) from error
+        if field == "prior_knowledge" or field == "required_topics":
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
+
+    async def _settings(self, goal: Goal, arg: str) -> Reply:
+        field, _, value = arg.partition(" ")
+        field = {
+            "deadline": "due_on",
+            "hours": "weekly_minutes",
+            "level": "starting_level",
+            "outcome": "target_outcome",
+            "known": "prior_knowledge",
+            "topics": "required_topics",
+        }.get(field, field)
+        if field == "reminders":
+            if value not in {"on", "off"}:
+                return Reply(
+                    text="Use /settings reminders on or /settings reminders off."
+                )
+            await self._save(
+                goal, lambda current: current.draft.update(_reminders=value == "on")
+            )
+            return Reply(text=f"Reminders {value}.")
+        if field == "reminder":
+            try:
+                reminder_time = datetime.strptime(value, "%H:%M").strftime("%H:%M")
+            except ValueError:
+                return Reply(
+                    text="Use /settings reminder HH:MM in your goal's local time."
+                )
+            await self._save(
+                goal, lambda current: current.draft.update(_reminder_time=reminder_time)
+            )
+            return Reply(text=f"Reminders will be sent at {reminder_time} local time.")
+        if field not in QUESTIONS and field not in {
+            "timezone",
+            "prior_knowledge",
+            "required_topics",
+        }:
+            return Reply(
+                text=(
+                    "/settings deadline YYYY-MM-DD\n/settings hours 6\n/settings timezone Europe/Moscow"
+                    "\n/settings outcome Describe the result\n/settings level Starting level"
+                    "\n/settings known Python, basic ML\n/settings topics Attention, embeddings"
+                    "\n/settings reminders on or off\n/settings reminder HH:MM"
+                )
+            )
+        return await self._edit_settings(
+            goal, {field: self._parse_setting(goal, field, value)}
+        )
+
+    async def _edit_settings(self, goal: Goal, changes: dict) -> Reply:
+        if not goal.settings:
+            goal = await self._save(goal, lambda current: current.draft.update(changes))
+            return self._intake_view(goal)
+        if goal.status != "active":
+            return Reply(text="Use /goal to start a new goal.")
+        settings = GoalSettings.model_validate(goal.settings.model_dump() | changes)
+        goal = await self._save(
+            goal, lambda current: setattr(current, "settings", settings)
+        )
+        return await self._plan(goal)
+
+    async def _rules(self, goal: Goal, arg: str) -> Reply:
+        current = (
+            goal.settings.rules
+            if goal.settings
+            else GoalRules.model_validate(goal.draft.get("rules", {}))
+        )
+        data = current.model_dump()
+        if arg in {"course-only", "mixed"}:
+            data["source_mode"] = arg.replace("-", "_")
+        elif arg.startswith("exclude "):
+            exclusions = data["excluded_topics"]
+            for spec in arg.removeprefix("exclude ").split(","):
+                terms = [term.strip() for term in spec.split("|") if term.strip()]
+                if terms:
+                    exclusions.append({"label": terms[0], "aliases": terms[1:]})
+        elif arg == "clear-exclusions":
+            data["excluded_topics"] = []
+        else:
+            names = ", ".join(item.label for item in current.excluded_topics) or "none"
+            return Reply(
+                text=(
+                    f"Sources: {current.source_mode}. Exclusions: {names}.\n"
+                    "/rules course-only or /rules mixed\n"
+                    "/rules exclude HMM | HMMs, CRF | CRFs\n/rules clear-exclusions"
+                )
+            )
+        rules = GoalRules.model_validate(data)
+        return await self._edit_settings(goal, {"rules": rules.model_dump(mode="json")})
+
+    async def _confirm(self, goal: Goal) -> Reply:
+        if goal.status == "active":
+            return (
+                self._roadmap_view(goal)
+                if self._valid_plan(goal)
+                else await self._plan(goal)
+            )
+        if goal.status != "draft":
+            return Reply(text="Use /goal to start a new goal.")
+        if any(not goal.draft.get(field) for field in QUESTIONS):
+            return self._intake_view(goal)
+        fields = {
+            key: value for key, value in goal.draft.items() if key in SETTINGS_FIELDS
+        }
+        fields.setdefault("topic", goal.topic)
+        fields.setdefault("start_on", self._today(goal))
+        fields.setdefault("timezone", "UTC")
+        settings = GoalSettings.model_validate(fields)
+
+        def confirm(current: Goal) -> None:
+            current.status = "active"
+            current.settings = settings
+
+        return await self._plan(await self._save(goal, confirm))
+
+    async def _demo(
+        self, learner_id: int, current: Goal | None, mode: str, key: str
+    ) -> Reply:
+        if mode not in {"nlp", "course"}:
+            return Reply(text="Use /demo nlp or /demo course.")
+        if current and current.status in {"draft", "active"}:
+            if current.draft.get("_started_request") == key:
+                return await self._confirm(current)
+            return Reply(text="Use /archive before loading another goal.")
+        topic = "NLP interview" if mode == "nlp" else "Introductory Probability Course"
+        goal = await self.goals.create(learner_id, topic)
+        if mode == "course":
+            for name, data in (
+                ("Probability syllabus.md", BUNDLED_COURSE_SYLLABUS),
+                ("Probability notes.md", BUNDLED_COURSE_NOTES),
+            ):
+                resource = await self.library.register_upload(
+                    learner_id, goal.id, name, data, course_material=True
+                )
+                await self.library.ingest(learner_id, goal.id, resource.id)
+                if name == "Probability syllabus.md":
+                    goal = await self._save(
+                        goal,
+                        lambda current: setattr(
+                            current, "syllabus_resource_id", resource.id
+                        ),
+                    )
+
+        def set_demo(current: Goal) -> None:
+            nlp = mode == "nlp"
+            current.draft.update(
+                _started_request=key,
+                target_outcome=(
+                    "Explain attention, embeddings, retrieval and retrieval evaluation in an interview."
+                    if nlp
+                    else "Explain basic probability and apply Bayes' rule using the course notes."
+                ),
+                starting_level="Basic Python and machine learning"
+                if nlp
+                else "Basic arithmetic",
+                due_on=(self._today(current) + timedelta(days=27)).isoformat(),
+                weekly_minutes=360,
+                follow_course_order=not nlp,
+                rules={
+                    "source_mode": "mixed" if nlp else "course_only",
+                    "excluded_topics": [
+                        {"label": "HMM", "aliases": ["HMMs"]},
+                        {"label": "CRF", "aliases": ["CRFs"]},
+                    ]
+                    if nlp
+                    else [],
+                },
+            )
+
+        return await self._confirm(await self._save(goal, set_demo))
+
+    @staticmethod
+    def _valid_plan(goal: Goal) -> bool:
+        return goal.roadmap is not None and goal.roadmap.goal_revision == goal.revision
+
+    @staticmethod
+    def _scope(goal: Goal) -> dict:
+        rules = (
+            goal.settings.rules
+            if goal.settings
+            else GoalRules.model_validate(goal.draft.get("rules", {}))
+        )
+        return {
+            "course_only": rules.source_mode == "course_only",
+            "excluded_terms": rules.exclusion_terms,
+        }
+
+    async def _set_outline(self, goal: Goal, arg: str) -> Reply:
+        titles = [item.strip() for item in arg.split("|") if item.strip()]
+        if not titles:
+            return Reply(
+                text="Use /outline followed by section titles in order, separated by |."
+            )
+        if goal.status not in {"draft", "active"}:
+            return Reply(text="Use /goal to start a new goal.")
+        outline = [
+            CourseSection(key=f"section-{i}", title=title, chunk_ids=[])
+            for i, title in enumerate(titles, 1)
+        ]
+
+        def update(current: Goal) -> None:
+            current.course_outline = outline
+            if current.settings is None:
+                current.draft["follow_course_order"] = True
+            else:
+                current.settings = current.settings.model_copy(
+                    update={"follow_course_order": True}
+                )
+
+        goal = await self._save(goal, update)
+        return await self._plan(goal) if goal.settings else self._intake_view(goal)
+
+    async def _syllabus(self, goal: Goal) -> list[Evidence]:
+        if not goal.syllabus_resource_id:
+            return []
+        return await self.library.syllabus_evidence(
+            goal.learner_id,
+            goal.id,
+            goal.syllabus_resource_id,
+            excluded_terms=self._scope(goal)["excluded_terms"],
+        )
+
+    @staticmethod
+    def _outline_from_syllabus(evidence: list[Evidence]) -> list[CourseSection]:
+        headings: dict[str, list[UUID]] = {}
+        for item in evidence:
+            heading = item.locator.heading
+            if heading and "syllabus" not in heading.casefold():
+                headings.setdefault(heading, []).append(item.chunk_id)
+        return [
+            CourseSection(key=f"section-{i}", title=title, chunk_ids=ids)
+            for i, (title, ids) in enumerate(headings.items(), 1)
+        ]
+
+    async def _plan(self, goal: Goal) -> Reply:
+        if goal.status != "active" or not goal.settings:
+            return (
+                self._intake_view(goal)
+                if goal.status == "draft"
+                else Reply(text="No active goal.")
+            )
+        syllabus = (
+            await self._syllabus(goal) if goal.settings.follow_course_order else []
+        )
+        if goal.settings.follow_course_order and not goal.course_outline:
+            outline = self._outline_from_syllabus(syllabus)
+            if not outline and syllabus:
+                outline = await self.generator.infer_outline(syllabus)
+            if not outline:
+                return Reply(
+                    text="Send a syllabus with section headings or enter them with /outline Title | Title."
+                )
+            goal = await self._save(
+                goal, lambda current: setattr(current, "course_outline", outline)
+            )
+        previous = goal.roadmap
+        draft = await self.generator.plan(
+            goal.settings,
+            course_outline=goal.course_outline,
+            syllabus_evidence=syllabus,
+            retained_lessons=previous.lessons if previous else [],
+            current_prerequisites=previous.prerequisites if previous else [],
+        )
+        try:
+            roadmap = build_roadmap(goal, draft, today=self._today(goal))
+        except RoadmapError as error:
+            issue = PlanIssue(kind=error.code, message=error.message)
+            await self._save(
+                goal, lambda current: setattr(current, "planning_issue", issue)
+            )
+            raise
+
+        def publish(current: Goal) -> None:
+            current.roadmap = roadmap
+            current.planning_issue = None
+            current.draft.pop("_quiz", None)
+
+        goal = await self._save(goal, publish)
+        # Give the learner a first available lesson while the rest of the graph is visible.
+        action = progress(goal).next_action
+        if action.lesson_id and action.kind == "add_sources":
+            goal = await self._cover(goal, action.lesson_id)
+        return self._roadmap_view(goal)
+
+    async def _upload(
+        self,
+        goal: Goal,
+        request: StudyRequest,
+        document: bytes | None,
+        *,
+        url: str | None = None,
+    ) -> Reply:
+        if goal.status not in {"draft", "active"}:
+            return Reply(text="Start a goal before adding materials.")
+        caption = request.text.casefold().strip()
+        syllabus = (
+            caption.split(maxsplit=1)[0] in {"syllabus", "/syllabus"}
+            if caption
+            else False
+        )
+        course = (
+            syllabus
+            or caption.split(maxsplit=1)[0] in {"course", "coursefile", "/coursefile"}
+            if caption
+            else False
+        )
+        if request.resource_id:
+            resource = await self.library.get_resource(
+                goal.learner_id, goal.id, request.resource_id
+            )
+            if resource is None:
+                return Reply(text="This resource is unavailable.")
+        elif url:
+            resource = await self.library.register_url(
+                goal.learner_id, goal.id, url, course_material=course
+            )
+        else:
+            resource = await self.library.register_upload(
+                goal.learner_id,
+                goal.id,
+                request.filename or "document.txt",
+                document or b"",
+                course_material=course,
+            )
+        resource = await self.library.ingest(goal.learner_id, goal.id, resource.id)
+        if resource.status != "ready":
+            return Reply(
+                text=(
+                    f"Could not read {resource.title} ({resource.error_code or resource.status}). "
+                    "Send a text version or open /library to retry."
+                )
+            )
+        if syllabus:
+
+            def link(current: Goal) -> None:
+                current.syllabus_resource_id = resource.id
+                current.course_outline = []
+                if current.settings:
+                    current.settings = current.settings.model_copy(
+                        update={"follow_course_order": True}
+                    )
+                else:
+                    current.draft["follow_course_order"] = True
+
+            goal = await self._save(goal, link)
+        if goal.status == "active":
+            if not self._valid_plan(goal):
+                plan_reply = await self._plan(goal)
+                plan_reply.text = f"Added {resource.title}.\n\n{plan_reply.text}"
+                return plan_reply
+            for lesson in list(goal.roadmap.lessons):
+                if lesson.removed_at is None and (
+                    lesson.material_status == "needs_sources"
+                    or (course and not syllabus)
+                ):
+                    goal = await self._cover(goal, lesson.id, discover=False)
+        return Reply(
+            text=f"Added {resource.title}. Use /library to see it or /next to resume."
+        )
+
+    async def _prefetch(self, learner_id: int, request: StudyRequest) -> None:
+        if request.goal_id is None or request.lesson_id is None:
+            return
+        goal = await self.goals.get(learner_id, request.goal_id)
+        if (
+            goal is None
+            or goal.status != "active"
+            or not self._valid_plan(goal)
+            or goal.roadmap.revision != request.roadmap_revision
+        ):
+            return
+        lesson = get_lesson(goal, request.lesson_id)
+        if lesson and lesson.material_status == "needs_sources":
+            await self._cover(goal, lesson.id)
+
+    async def _cover(
+        self, goal: Goal, lesson_id: UUID, *, discover: bool = True
+    ) -> Goal:
+        lesson = get_lesson(goal, lesson_id)
+        if not lesson or not goal.settings or not self._valid_plan(goal):
+            return goal
+        scope = self._scope(goal)
+
+        async def candidates() -> list[Evidence]:
+            found: dict[UUID, Evidence] = {}
+            for query in [
+                lesson.title,
+                *(concept.label for concept in lesson.concepts),
+            ]:
+                for item in await self.library.retrieve(
+                    goal.learner_id, goal.id, query, limit=6, **scope
+                ):
+                    if item.resource_id != goal.syllabus_resource_id:
+                        found[item.chunk_id] = item
+            return list(found.values())[:24]
+
+        async def select(evidence: list[Evidence]) -> dict[UUID, list[str]]:
+            if not evidence:
+                return {}
+            selection = await self.generator.select_evidence(
+                lesson, evidence, settings=goal.settings
+            )
+            allowed = {item.chunk_id for item in evidence}
+            return {
+                match.chunk_id: match.concept_keys
+                for match in selection.matches
+                if match.chunk_id in allowed
+            }
+
+        matches = await select(await candidates())
+        covered = {key for keys in matches.values() for key in keys}
+        needed = {concept.key for concept in lesson.concepts}
+        if discover and not scope["course_only"] and not needed <= covered:
+            for concept in lesson.concepts:
+                if concept.key not in covered:
+                    await self.library.discover(
+                        goal.learner_id,
+                        goal.id,
+                        concept.label,
+                        language=goal.settings.language,
+                        limit=2,
+                    )
+            matches = await select(await candidates())
+            covered = {key for keys in matches.values() for key in keys}
+        material_status = "ready" if needed and needed <= covered else "needs_sources"
+
+        def link(current: Goal) -> None:
+            saved_lesson = get_lesson(current, lesson_id)
+            saved_lesson.source_matches = matches
+            saved_lesson.material_status = material_status
+
+        return await self._save(goal, link)
+
+    async def _library_view(self, goal: Goal) -> Reply:
+        rows = await self.library.list_resources(goal.learner_id, goal.id)
+        if not rows:
+            return Reply(
+                text="Your library is empty. Send a PDF or /add followed by a URL."
+            )
+        lines = ["Library"]
+        buttons = []
+        for resource in rows[:20]:
+            membership = (
+                " · course"
+                if resource.course_material
+                else (" · supplement" if resource.origin == "discovered" else "")
+            )
+            status = f" · {resource.error_code}" if resource.error_code else ""
+            lines.append(f"• {resource.title} ({resource.status}{membership}{status})")
+            if resource.status == "ready":
+                buttons.append(
+                    Button(label=resource.title[:55], action=f"r:{resource.id.hex}")
+                )
+            elif resource.status == "failed" and resource.retryable:
+                buttons.append(
+                    Button(
+                        label=f"Retry {resource.title[:42]}",
+                        action=f"rr:{resource.id.hex}",
+                    )
+                )
+        return Reply(text="\n".join(lines), buttons=buttons)
+
+    @staticmethod
+    def _selected_lesson(goal: Goal) -> UUID | None:
+        lesson = goal.draft.get("_selected_lesson")
+        return UUID(lesson) if lesson else None
+
+    @staticmethod
+    def _roadmap_view(goal: Goal) -> Reply:
+        if not goal.roadmap:
+            return Reply(
+                text="Your roadmap is being prepared. Use /retry if planning failed."
+            )
+        progress_by_lesson = {item.lesson_id: item for item in progress(goal).lessons}
+        all_lessons = {
+            lesson.id: lesson
+            for lesson in goal.roadmap.lessons
+            if lesson.removed_at is None
+        }
+        lessons = sorted(
+            all_lessons.values(),
+            key=lambda lesson: (
+                lesson.schedule_order is None,
+                lesson.schedule_order or 0,
+            ),
+        )
+        state = (
+            " (revision pending)" if goal.roadmap.goal_revision != goal.revision else ""
+        )
+        lines = [f"Roadmap · {goal.topic}{state}"]
+        buttons = []
+        for lesson in lessons[:25]:
+            item = progress_by_lesson.get(lesson.id)
+            blockers = (
+                [
+                    all_lessons[key].title
+                    for key in item.blocked_by_lesson_ids
+                    if key in all_lessons
+                ]
+                if item
+                else []
+            )
+            status = item.status if item else ""
+            if lesson.material_status == "needs_sources" and status == "pending":
+                status = "needs sources"
+            due = f" · due {lesson.due_on}" if lesson.due_on else ""
+            lines.append(f"• {lesson.title} · {status}{due}")
+            if blockers:
+                lines.append("  Requires " + ", ".join(blockers))
+            buttons.append(Button(label=lesson.title[:55], action=f"l:{lesson.id.hex}"))
+        if len(lessons) > 25:
+            lines.append(
+                f"Showing 25 of {len(lessons)} lessons. Use /next to follow the full schedule."
+            )
+        return Reply(text="\n".join(lines), buttons=buttons)
+
+    def _progress_view(self, goal: Goal) -> Reply:
+        data = progress(goal)
+        action = data.next_action
+        lesson = get_lesson(goal, action.lesson_id) if action.lesson_id else None
+        next_step = (
+            f"{action.kind.replace('_', ' ')} {lesson.title}"
+            if lesson
+            else action.kind.replace("_", " ")
+        )
+        return Reply(
+            text=(
+                f"Progress · {goal.topic}\n"
+                f"{data.completed_count}/{data.required_count} required lessons passed.\n"
+                f"Next: {next_step}.\n"
+                "Use /roadmap for lesson status or /next to continue."
+            )
+        )
+
+    async def _next(self, goal: Goal, *, refresh: bool = False) -> Reply:
+        if goal.status == "completed":
+            return self._progress_view(goal)
+        if not self._valid_plan(goal):
+            return Reply(
+                text="The current goal needs a valid roadmap. Use /retry or /settings."
+            )
+        action = progress(goal).next_action
+        if action.lesson_id is None:
+            return self._progress_view(goal)
+        if action.kind == "take_checkpoint" and not refresh:
+            return await self._quiz(goal, action.lesson_id)
+        return await self._open_lesson(goal, action.lesson_id, refresh=refresh)
+
+    async def _open_lesson(
+        self, goal: Goal, lesson_id: UUID, *, refresh: bool = False
+    ) -> Reply:
+        lesson = get_lesson(goal, lesson_id)
+        if lesson is None or not self._valid_plan(goal):
+            return Reply(text="This lesson is no longer available. Open /roadmap.")
+        blockers = lesson_blockers(goal, lesson_id)
+        item = next(
+            (row for row in progress(goal).lessons if row.lesson_id == lesson_id), None
+        )
+        if blockers and (item is None or item.status != "completed"):
+            names = [get_lesson(goal, key).title for key in blockers]
+            return Reply(
+                text=f"{lesson.title}\nPass these prerequisites first: {', '.join(names)}."
+            )
+        if refresh or lesson.material_status == "needs_sources":
+            goal = await self._cover(goal, lesson_id)
+            lesson = get_lesson(goal, lesson_id)
+        if lesson.material_status != "ready":
+            suggestion = (
+                "Add course material for this lesson."
+                if self._scope(goal)["course_only"]
+                else "Add material or retry the resource search."
+            )
+            return Reply(
+                text=f"{lesson.title} needs sources. {suggestion}",
+                buttons=[]
+                if self._scope(goal)["course_only"]
+                else [Button(label="Retry search", action=f"s:{lesson_id.hex}")],
+            )
+        citations = await self._lesson_evidence(goal, lesson)
+        if not citations:
+            return Reply(
+                text="The lesson sources need to be refreshed under your current rules. Use /retry."
+            )
+
+        def start(current: Goal) -> None:
+            current.draft["_selected_lesson"] = str(lesson_id)
+            if not any(
+                event.lesson_id == lesson_id and event.kind == "lesson_started"
+                for event in current.events
+            ):
+                current.events.append(
+                    StudyEvent(
+                        kind="lesson_started",
+                        lesson_id=lesson_id,
+                        occurred_at=self.clock(),
+                    )
+                )
+
+        await self._save(goal, start)
+        lines = [
+            lesson.title,
+            *lesson.objectives,
+            "",
+            "Reading",
+            *self._citation_lines(citations),
+        ]
+        buttons = [
+            Button(label="Mark reading studied", action=f"m:{lesson_id.hex}"),
+            Button(label="Explain this lesson", action=f"e:{lesson_id.hex}"),
+            Button(label="Start checkpoint", action=f"q:{lesson_id.hex}"),
+        ] + self._source_buttons(citations)
+        return Reply(text="\n".join(lines), buttons=buttons)
+
+    async def _action(self, goal: Goal, action: str, key: str) -> Reply:
+        kind, _, raw_id = action.partition(":")
+        if kind == "confirm":
+            if raw_id and raw_id != goal.id.hex:
+                return Reply(text="This confirmation is for an earlier goal.")
+            return await self._confirm(goal)
+        if kind == "next":
+            if raw_id and raw_id != goal.id.hex:
+                return Reply(text="This button is for an earlier goal. Use /next.")
+            return await self._next(goal)
+        record_id, _, choice = raw_id.partition(":")
+        try:
+            entity_id = UUID(record_id)
+        except ValueError:
+            return Reply(text="This button has expired. Open /roadmap or /library.")
+        if kind == "l":
+            return await self._open_lesson(goal, entity_id)
+        if kind == "s":
+            return await self._open_lesson(goal, entity_id, refresh=True)
+        if kind == "r":
+            resource = await self.library.get_resource(
+                goal.learner_id, goal.id, entity_id
+            )
+            if resource is None or resource.status != "ready":
+                return Reply(text="This source is unavailable.")
+            if resource.canonical_url and not resource.object_key:
+                return Reply(text=f"{resource.title}\n{resource.canonical_url}")
+            return Reply(
+                text=resource.title, file_resource_id=entity_id, goal_id=goal.id
+            )
+        if kind == "rr":
+            return await self._upload(goal, StudyRequest(resource_id=entity_id), None)
+        if kind == "q":
+            return await self._quiz(goal, entity_id)
+        if kind == "a":
+            return await self._choose(goal, entity_id, choice, key)
+        if kind == "e":
+            lesson = require_studyable(goal, entity_id)
+            return await self._tutor(goal, f"Explain {lesson.title}.", lesson=lesson)
+        if kind == "m":
+            lesson = require_studyable(goal, entity_id)
+            evidence = await self._lesson_evidence(goal, lesson)
+            if not evidence:
+                return Reply(
+                    text="This reading is unavailable. Use /next to refresh sources."
+                )
+            event = StudyEvent(
+                kind="material_studied",
+                lesson_id=entity_id,
+                concept_keys=[concept.key for concept in lesson.concepts],
+                chunk_ids=[item.chunk_id for item in evidence],
+                occurred_at=self.clock(),
+            )
+            await self._record_event(goal, key, event)
+            return Reply(
+                text=f"Reading recorded for {lesson.title}.",
+                buttons=[Button(label="Take checkpoint", action=f"q:{entity_id.hex}")],
+            )
+        if kind == "recall":
+            lesson = get_lesson(goal, entity_id)
+            if lesson:
+                return await self._tutor(
+                    goal, f"Explain {lesson.title} again.", lesson=lesson
+                )
+        return Reply(text="This button has expired. Open /roadmap.")
+
+    async def _lesson_evidence(self, goal: Goal, lesson: Lesson) -> list[Evidence]:
+        return await self.library.evidence_by_ids(
+            goal.learner_id, goal.id, list(lesson.source_matches), **self._scope(goal)
+        )
+
+    @staticmethod
+    def _citation_lines(evidence: list[Evidence]) -> list[str]:
+        return [
+            f"[{index}] {item.title}"
+            + (
+                f", p. {item.locator.page}"
+                if item.locator.page
+                else f", {item.locator.heading}"
+                if item.locator.heading
+                else ""
+            )
+            for index, item in enumerate(evidence, 1)
+        ]
+
+    @staticmethod
+    def _source_buttons(evidence: list[Evidence]) -> list[Button]:
+        seen = set()
+        buttons = []
+        for item in evidence:
+            if item.resource_id in seen:
+                continue
+            seen.add(item.resource_id)
+            buttons.append(
+                Button(
+                    label=f"Source: {item.title[:45]}",
+                    action=f"r:{item.resource_id.hex}",
+                )
+            )
+        return buttons[:8]
+
+    async def _quiz(self, goal: Goal, lesson_id: UUID) -> Reply:
+        lesson = require_studyable(goal, lesson_id)
+        checkpoint = current_checkpoint(goal, lesson_id)
+        if checkpoint is None:
+            evidence = await self._lesson_evidence(goal, lesson)
+            if not evidence:
+                return Reply(
+                    text="Add eligible lesson sources before generating a checkpoint."
+                )
+            matching = [
+                attempt
+                for attempt in goal.attempts
+                if any(
+                    quiz.id == attempt.checkpoint_id and quiz.lesson_id == lesson_id
+                    for quiz in goal.checkpoints
+                )
+            ]
+            previous_sets = [
+                item for item in goal.checkpoints if item.lesson_id == lesson_id
+            ]
+            draft = await self.generator.checkpoint(
+                lesson,
+                evidence,
+                settings=goal.settings,
+                missed_concept_keys=matching[-1].missed_concept_keys
+                if matching
+                else [],
+                retry_number=len(matching),
+                previous_questions=[
+                    question.prompt for question in previous_sets[-1].questions
+                ]
+                if previous_sets
+                else [],
+            )
+            goal = await self._save(
+                goal, lambda current: publish_checkpoint(current, lesson_id, draft)
+            )
+            checkpoint = current_checkpoint(goal, lesson_id)
+        if checkpoint is None:
+            return Reply(text="Use /progress to see your completed checkpoint.")
+        pending = goal.draft.get("_quiz", {})
+        if pending.get("checkpoint") != str(checkpoint.id):
+            pending = {"checkpoint": str(checkpoint.id), "answers": []}
+            goal = await self._save(
+                goal,
+                lambda current: current.draft.update(
+                    _quiz=pending, _selected_lesson=str(lesson_id)
+                ),
+            )
+        return self._question(checkpoint, len(pending["answers"]))
+
+    @staticmethod
+    def _question(checkpoint, index: int) -> Reply:
+        question = checkpoint.questions[index]
+        return Reply(
+            text=f"Question {index + 1} of {len(checkpoint.questions)}\n{question.prompt}",
+            buttons=[
+                Button(
+                    label=choice.text,
+                    action=f"a:{checkpoint.id.hex}:{index}:{choice.id}",
+                )
+                for choice in question.choices
+            ],
+        )
+
+    async def _choose(
+        self, goal: Goal, checkpoint_id: UUID, choice: str, key: str
+    ) -> Reply:
+        existing = next(
+            (item for item in goal.attempts if item.request_key == key), None
+        )
+        if existing:
+            return await self._feedback(goal, existing)
+        pending = goal.draft.get("_quiz", {})
+        checkpoint = next(
+            (item for item in goal.checkpoints if item.id == checkpoint_id), None
+        )
+        if pending.get("checkpoint") != str(checkpoint_id) or checkpoint is None:
+            return Reply(text="Use /next to open your current checkpoint.")
+        require_studyable(goal, checkpoint.lesson_id)
+        index, _, selected = choice.partition(":")
+        answers = pending["answers"].copy()
+        if (
+            not index.isdecimal()
+            or int(index) != len(answers)
+            or not selected.isdecimal()
+        ):
+            return self._question(checkpoint, len(answers))
+        question = checkpoint.questions[len(answers)]
+        if int(selected) not in {option.id for option in question.choices}:
+            return self._question(checkpoint, len(answers))
+        answers.append({"question_id": str(question.id), "choice_id": int(selected)})
+        if len(answers) < len(checkpoint.questions):
+            await self._save(
+                goal, lambda current: current.draft["_quiz"].update(answers=answers)
+            )
+            return self._question(checkpoint, len(answers))
+
+        def score(current: Goal) -> None:
+            submit_attempt(
+                current,
+                checkpoint_id,
+                [Answer.model_validate(item) for item in answers],
+                key,
+                now=self.clock(),
+            )
+            current.draft.pop("_quiz", None)
+
+        goal = await self._save(goal, score)
+        return await self._feedback(
+            goal, next(item for item in goal.attempts if item.request_key == key)
+        )
+
+    async def _feedback(self, goal: Goal, attempt) -> Reply:
+        checkpoint = next(
+            item for item in goal.checkpoints if item.id == attempt.checkpoint_id
+        )
+        evidence = await self.library.evidence_by_ids(
+            goal.learner_id,
+            goal.id,
+            list(
+                dict.fromkeys(
+                    key
+                    for question in checkpoint.questions
+                    for key in question.evidence_chunk_ids
+                )
+            ),
+            **self._scope(goal),
+        )
+        citations = {item.chunk_id: index for index, item in enumerate(evidence, 1)}
+        lines = [
+            f"{'Passed' if attempt.passed else 'Review needed'} · {attempt.correct_count}/{len(checkpoint.questions)}"
+        ]
+        submitted = {answer.question_id: answer.choice_id for answer in attempt.answers}
+        for index, question in enumerate(checkpoint.questions, 1):
+            outcome = (
+                "Correct"
+                if submitted.get(question.id) == question.correct_choice_id
+                else "Incorrect"
+            )
+            links = " ".join(
+                f"[{citations[key]}]"
+                for key in question.evidence_chunk_ids
+                if key in citations
+            )
+            lines.append(f"{index}. {outcome}. {question.explanation} {links}".rstrip())
+        lines.extend(["", *self._citation_lines(evidence)])
+        buttons = [Button(label="Continue", action=f"next:{goal.id.hex}")]
+        if not attempt.passed:
+            buttons.append(
+                Button(label="Retry checkpoint", action=f"q:{checkpoint.lesson_id.hex}")
+            )
+        if goal.status == "completed":
+            lines.append("All required lessons are complete.")
+        else:
+            recommended = progress(goal).next_action.lesson_id
+            next_lesson = get_lesson(goal, recommended) if recommended else None
+            if next_lesson:
+                lines.append(f"Next: {next_lesson.title}.")
+        return Reply(
+            text="\n".join(lines), buttons=buttons + self._source_buttons(evidence)
+        )
+
+    async def _tutor(
+        self, goal: Goal, message: str, *, lesson: Lesson | None = None
+    ) -> Reply:
+        if not goal.settings or goal.status not in {"active", "completed"}:
+            return Reply(text="Confirm a study goal first.")
+        selected_id = self._selected_lesson(goal)
+        lesson = lesson or (get_lesson(goal, selected_id) if selected_id else None)
+        yesterday = self._today(goal) - timedelta(days=1)
+        events = self._recall_events(goal)
+        recent = await self._eligible_tutor_history(goal)
+        recalled = [event for event in events if event["studied_on"] == yesterday]
+        if not recalled and "yesterday" in message.casefold() and events:
+            topic = events[-1]
+            return Reply(
+                text=f"No recorded study yesterday. Your last topic was {topic['label']} on {topic['studied_on']}.",
+                buttons=[
+                    Button(
+                        label="Review this topic",
+                        action=f"recall:{topic['lesson_id'].hex}",
+                    )
+                ],
+            )
+        intent = await self.generator.tutor_intent(
+            goal.settings,
+            message,
+            selected_lesson=lesson,
+            lessons=[item for item in goal.roadmap.lessons if item.removed_at is None]
+            if goal.roadmap
+            else [],
+            yesterday_topics=recalled,
+            latest_topic=events[-1] if events else None,
+            recent_turns=recent,
+            local_today=self._today(goal),
+        )
+        if intent.kind in {"clarify", "out_of_scope"}:
+            choices = []
+            if recalled and intent.kind == "clarify":
+                for topic in recalled[:6]:
+                    choices.append(
+                        Button(
+                            label=topic["label"][:50],
+                            action=f"recall:{topic['lesson_id'].hex}",
+                        )
+                    )
+            return Reply(
+                text=intent.clarification or "Which concept would you like to study?",
+                buttons=choices,
+            )
+        target = get_lesson(goal, intent.lesson_id) if intent.lesson_id else lesson
+        if target and intent.kind != "recall":
+            blockers = lesson_blockers(goal, target.id)
+            if blockers and not any(
+                item.lesson_id == target.id and item.status == "completed"
+                for item in progress(goal).lessons
+            ):
+                return Reply(
+                    text=f"Start with {', '.join(get_lesson(goal, key).title for key in blockers)}."
+                )
+        preferred = []
+        if intent.kind == "recall":
+            preferred.extend(
+                key
+                for item in recalled
+                if intent.lesson_id is None or item["lesson_id"] == intent.lesson_id
+                for key in item["chunk_ids"]
+            )
+        if target:
+            preferred.extend(target.source_matches)
+        evidence = await self.library.retrieve(
+            goal.learner_id,
+            goal.id,
+            intent.retrieval_query or (target.title if target else message),
+            limit=8,
+            preferred_chunk_ids=list(dict.fromkeys(preferred)),
+            **self._scope(goal),
+        )
+        evidence = [
+            item for item in evidence if item.resource_id != goal.syllabus_resource_id
+        ]
+        if not evidence:
+            return Reply(
+                text="I need eligible sources for this question. Send a file or use /library."
+            )
+        answer = await self.generator.answer(
+            goal.settings, intent, message, evidence, recent_turns=recent
+        )
+        if answer.kind != "answer" or not answer.blocks:
+            return Reply(
+                text=answer.follow_up
+                or "Add a source that covers this concept and try again."
+            )
+        used_ids = list(
+            dict.fromkeys(key for block in answer.blocks for key in block.chunk_ids)
+        )
+        lookup = {item.chunk_id: item for item in evidence}
+        used = [lookup[key] for key in used_ids if key in lookup]
+        citations = {item.chunk_id: index for index, item in enumerate(used, 1)}
+        blocks = [
+            block.text
+            + " "
+            + " ".join(
+                f"[{citations[key]}]" for key in block.chunk_ids if key in citations
+            )
+            for block in answer.blocks
+        ]
+        text = "\n\n".join(
+            blocks + (["\n".join(self._citation_lines(used))] if used else [])
+        )
+        event = StudyEvent(
+            kind="tutor_turn",
+            lesson_id=target.id if target else None,
+            concept_keys=answer.covered_concept_keys,
+            chunk_ids=used_ids,
+            message=message,
+            reply=text,
+            occurred_at=self.clock(),
+        )
+        return Reply(
+            text=text,
+            buttons=self._source_buttons(used),
+            goal_id=goal.id,
+            activity=event.model_dump(mode="json"),
+        )
+
+    async def _eligible_tutor_history(self, goal: Goal) -> list[StudyEvent]:
+        records = [event for event in goal.events if event.kind == "tutor_turn"][-6:]
+        ids = list(
+            dict.fromkeys(chunk_id for event in records for chunk_id in event.chunk_ids)
+        )
+        allowed = {
+            item.chunk_id
+            for item in await self.library.evidence_by_ids(
+                goal.learner_id, goal.id, ids, **self._scope(goal)
+            )
+        }
+        return [
+            event
+            for event in records
+            if event.chunk_ids
+            and set(event.chunk_ids) <= allowed
+            and not self._is_excluded(
+                goal, f"{event.message or ''} {event.reply or ''}"
+            )
+        ]
+
+    def _recall_events(self, goal: Goal) -> list[dict]:
+        zone = ZoneInfo(goal.settings.timezone)
+        rows = [
+            (event.occurred_at, event.lesson_id, event.concept_keys, event.chunk_ids)
+            for event in goal.events
+            if event.kind != "lesson_started"
+        ]
+        for attempt in goal.attempts:
+            checkpoint = next(
+                (item for item in goal.checkpoints if item.id == attempt.checkpoint_id),
+                None,
+            )
+            if checkpoint:
+                rows.append(
+                    (
+                        attempt.submitted_at,
+                        checkpoint.lesson_id,
+                        list(
+                            dict.fromkeys(
+                                question.concept_key
+                                for question in checkpoint.questions
+                            )
+                        ),
+                        list(
+                            dict.fromkeys(
+                                key
+                                for question in checkpoint.questions
+                                for key in question.evidence_chunk_ids
+                            )
+                        ),
+                    )
+                )
+        topics = {}
+        for occurred_at, lesson_id, keys, chunks in sorted(
+            rows, key=lambda row: row[0]
+        ):
+            lesson = get_lesson(goal, lesson_id) if lesson_id else None
+            if not lesson or not keys:
+                continue
+            if self._is_excluded(goal, lesson.title):
+                continue
+            concepts = [
+                concept
+                for concept in lesson.concepts
+                if concept.key in keys and not self._is_excluded(goal, concept.label)
+            ]
+            if not concepts:
+                continue
+            day = occurred_at.astimezone(zone).date()
+            index = (lesson_id, day)
+            previous = topics.pop(index, None)
+            if previous:
+                chunks = list(dict.fromkeys([*previous["chunk_ids"], *chunks]))
+                concepts = [
+                    concept
+                    for concept in lesson.concepts
+                    if concept.key
+                    in {*previous["concept_keys"], *(item.key for item in concepts)}
+                ]
+            topics[index] = {
+                "label": ", ".join(item.label for item in concepts),
+                "lesson_id": lesson_id,
+                "concept_keys": [item.key for item in concepts],
+                "chunk_ids": chunks,
+                "studied_on": day,
+            }
+        return list(topics.values())
+
+    @staticmethod
+    def _is_excluded(goal: Goal, value: str) -> bool:
+        return bool(goal.settings and excluded_text(value, goal.settings.rules))
+
+    async def record_delivery(
+        self, learner_id: int, reply: Reply, request_key: str
+    ) -> None:
+        if not reply.activity or reply.goal_id is None:
+            return
+        goal = await self.goals.get(learner_id, reply.goal_id)
+        if goal:
+            event = StudyEvent.model_validate(reply.activity)
+            event.occurred_at = self.clock()
+            await self._record_event(goal, request_key, event)
+
+    async def _record_event(self, goal: Goal, key: str, event: StudyEvent) -> None:
+        def record(current: Goal) -> None:
+            delivered = current.draft.get("_study_requests", [])
+            if key not in delivered:
+                current.events.append(event)
+                current.draft["_study_requests"] = [*delivered[-49:], key]
+
+        await self._save(goal, record)
+
+    async def _reminder(self, learner_id: int, request: StudyRequest) -> Reply:
+        goal = await self.goals.get(learner_id, request.goal_id)
+        if (
+            not goal
+            or not goal.settings
+            or goal.status != "active"
+            or not goal.draft.get("_reminders", True)
+        ):
+            return Reply(text="")
+        if request.lesson_id:
+            lesson = get_lesson(goal, request.lesson_id)
+            if (
+                not lesson
+                or str(lesson.review_due_on or lesson.due_on) != request.due_on
+            ):
+                return Reply(text="")
+            state = next(
+                (
+                    item
+                    for item in progress(goal).lessons
+                    if item.lesson_id == lesson.id
+                ),
+                None,
+            )
+            if not state or state.status == "completed":
+                return Reply(text="")
+            title = lesson.title
+        else:
+            if str(goal.settings.due_on) != request.due_on:
+                return Reply(text="")
+            title = goal.topic
+        deadline = date.fromisoformat(request.due_on)
+        due = "Overdue" if deadline < self._today(goal) else "Due"
+        return Reply(
+            text=f"Study reminder · {title}\n{due} {deadline}.",
+            buttons=[Button(label="Continue", action=f"next:{goal.id.hex}")],
+        )
