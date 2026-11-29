@@ -8,6 +8,8 @@ import httpx
 from aiogram import Bot, Dispatcher
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from psycopg.conninfo import make_conninfo
+from pydantic_ai.models.google import GoogleModel
+from pydantic_ai.providers.google import GoogleProvider
 
 from .quiz import QuizGenerator
 from .reminders import send_due_reminders
@@ -28,6 +30,21 @@ def parse_allowed_user_ids(value: str) -> frozenset[int]:
     return frozenset(map(int, parts))
 
 
+def configured_model() -> str | GoogleModel | None:
+    model = os.environ.get("LLM_MODEL", "").strip()
+    if model and not model.startswith("google:"):
+        return model
+
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        if model:
+            raise ValueError("Set GEMINI_API_KEY to use a google: model.")
+        return None
+
+    model_name = model.removeprefix("google:") if model else "gemma-4-31b-it"
+    return GoogleModel(model_name, provider=GoogleProvider(api_key=api_key))
+
+
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -35,6 +52,7 @@ async def main() -> None:
     allowed_user_ids = parse_allowed_user_ids(
         os.environ.get("TELEGRAM_ALLOWED_USER_IDS", "")
     )
+    model = configured_model()
     storage = Storage(
         make_conninfo(
             host=os.environ.get("POSTGRES_HOST", "db"),
@@ -54,9 +72,7 @@ async def main() -> None:
             base_url="https://api.tavily.com", headers=headers, timeout=10
         ) as search,
     ):
-        quizzes = QuizGenerator(
-            os.environ.get("LLM_MODEL"), search if tavily_key else None
-        )
+        quizzes = QuizGenerator(model, search if tavily_key else None)
         dispatcher = Dispatcher(disable_fsm=True)
         dispatcher.include_router(make_router(storage, quizzes, allowed_user_ids))
 

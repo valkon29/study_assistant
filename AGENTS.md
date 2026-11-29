@@ -23,7 +23,8 @@ Copy `.env.example` to `.env` and set these values.
 | `TELEGRAM_ALLOWED_USER_IDS` | Comma-separated numeric Telegram user IDs. An empty list blocks study commands, quiz buttons, and reminders for everyone. |
 | `POSTGRES_PASSWORD` | Database password shared through Compose |
 | `POSTGRES_DB`, `POSTGRES_USER` | Database and user names, both defaulting to `study_assistant` |
-| `LLM_MODEL` | Optional PydanticAI model name with an `openai:` or `anthropic:` prefix. Leave it empty to use a sample question. |
+| `GEMINI_API_KEY` | Enables quiz generation with Gemma 4 31B through the Gemini API. Use a key from a Gemini API project with Free Tier access for Gemma. |
+| `LLM_MODEL` | Optional override with a `google:`, `openai:`, or `anthropic:` prefix. Leave both `LLM_MODEL` and `GEMINI_API_KEY` empty for the sample question. |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Set the key for the selected model provider |
 | `TAVILY_API_KEY` | Optional web search for the model |
 
