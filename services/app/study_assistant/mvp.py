@@ -1388,6 +1388,7 @@ class StudyApp:
             buttons=self._source_buttons(used),
             goal_id=goal.id,
             activity=event.model_dump(mode="json"),
+            markdown=True,
         )
 
     async def _eligible_tutor_history(self, goal: Goal) -> list[StudyEvent]:

@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import logging
 import os
+import re
 from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -11,7 +12,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.enums import ChatType
-from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.types import (
     BufferedInputFile,
     CallbackQuery,
@@ -147,6 +148,44 @@ def _button_label(label: str, limit_bytes: int = 64) -> str:
     return encoded[:limit_bytes].decode("utf-8", errors="ignore")
 
 
+def _escape_html(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def markdown_to_html(text: str) -> str:
+    """Render the Markdown subset used in tutor answers as Telegram HTML.
+
+    Handles bold, inline and fenced code, headings, and bullet lists. Unsupported
+    or malformed syntax is left as escaped text so the message still renders.
+    """
+    code: list[str] = []
+
+    def stash(match: re.Match[str]) -> str:
+        code.append(match.group(0))
+        return f"\x00{len(code) - 1}\x00"
+
+    # Stash code so backticks and asterisks inside it are left untouched.
+    text = re.sub(r"`([^`\n]+)`", stash, text)
+    text = re.sub(r"```[^\n]*\n.*?```", stash, text, flags=re.DOTALL)
+
+    text = _escape_html(text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"(?m)^\s*#{1,6}\s+(.+)$", r"<b>\1</b>", text)
+    text = re.sub(r"(?m)^(\s*)[-*+]\s+", r"\1• ", text)
+
+    for index, snippet in enumerate(code):
+        if snippet.startswith("```"):
+            body = snippet.strip("`").strip("\n")
+            first, _, rest = body.partition("\n")
+            if first.strip() and " " not in first.strip():
+                body = rest.lstrip("\n")
+            replacement = "<pre>" + _escape_html(body) + "</pre>"
+        else:
+            replacement = "<code>" + _escape_html(snippet[1:-1]) + "</code>"
+        text = text.replace(f"\x00{index}\x00", replacement)
+    return text
+
+
 async def send_reply(bot: Bot, app: StudyApp, job: Job, reply: Reply) -> None:
     keyboard = (
         InlineKeyboardMarkup(
@@ -164,11 +203,19 @@ async def send_reply(bot: Bot, app: StudyApp, job: Job, reply: Reply) -> None:
     )
     texts = _chunks(reply.text, limit=1900)
     for index, text in enumerate(texts):
-        await bot.send_message(
-            job.chat_id,
-            text,
-            reply_markup=keyboard if index == len(texts) - 1 else None,
-        )
+        reply_markup = keyboard if index == len(texts) - 1 else None
+        if reply.markdown:
+            try:
+                await bot.send_message(
+                    job.chat_id,
+                    markdown_to_html(text),
+                    reply_markup=reply_markup,
+                    parse_mode="HTML",
+                )
+            except TelegramBadRequest:
+                await bot.send_message(job.chat_id, text, reply_markup=reply_markup)
+        else:
+            await bot.send_message(job.chat_id, text, reply_markup=reply_markup)
     if reply.file_resource_id and reply.goal_id:
         result = await app.library.read_file(
             job.learner_id, reply.goal_id, reply.file_resource_id

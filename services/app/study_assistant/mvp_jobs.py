@@ -32,6 +32,7 @@ class Reply(BaseModel):
     file_resource_id: UUID | None = None
     goal_id: UUID | None = None
     activity: dict[str, Any] | None = None
+    markdown: bool = False
 
 
 class Job(BaseModel):
