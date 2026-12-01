@@ -139,13 +139,21 @@ def _chunks(text: str, limit: int = 3900) -> list[str]:
     return parts
 
 
+def _button_label(label: str, limit_bytes: int = 64) -> str:
+    # Telegram caps inline button text at 64 bytes. Truncate on a UTF-8 boundary.
+    encoded = label.encode("utf-8")
+    if len(encoded) <= limit_bytes:
+        return label
+    return encoded[:limit_bytes].decode("utf-8", errors="ignore")
+
+
 async def send_reply(bot: Bot, app: StudyApp, job: Job, reply: Reply) -> None:
     keyboard = (
         InlineKeyboardMarkup(
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text=button.label[:64], callback_data=button.action
+                        text=_button_label(button.label), callback_data=button.action
                     )
                 ]
                 for button in reply.buttons

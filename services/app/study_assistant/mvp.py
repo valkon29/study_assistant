@@ -1150,14 +1150,21 @@ class StudyApp:
     @staticmethod
     def _question(checkpoint, index: int) -> Reply:
         question = checkpoint.questions[index]
+        options = "\n".join(
+            f"{chr(ord('A') + i)}. {choice.text}"
+            for i, choice in enumerate(question.choices)
+        )
         return Reply(
-            text=f"Question {index + 1} of {len(checkpoint.questions)}\n{question.prompt}",
+            text=(
+                f"Question {index + 1} of {len(checkpoint.questions)}\n"
+                f"{question.prompt}\n\n{options}"
+            ),
             buttons=[
                 Button(
-                    label=choice.text,
+                    label=chr(ord("A") + i),
                     action=f"a:{checkpoint.id.hex}:{index}:{choice.id}",
                 )
-                for choice in question.choices
+                for i, choice in enumerate(question.choices)
             ],
         )
 
