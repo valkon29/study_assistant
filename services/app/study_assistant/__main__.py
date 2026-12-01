@@ -25,8 +25,7 @@ def parse_allowed_user_ids(value: str) -> frozenset[int]:
     parts = [part.strip() for part in value.split(",")]
     if any(not re.fullmatch(r"[1-9][0-9]{0,15}", part) for part in parts):
         raise ValueError(
-            "TELEGRAM_ALLOWED_USER_IDS must be a comma-separated list "
-            "of numeric Telegram user IDs."
+            "TELEGRAM_ALLOWED_USER_IDS должен быть списком числовых Telegram ID через запятую."
         )
     return frozenset(map(int, parts))
 
@@ -39,7 +38,7 @@ def configured_model() -> str | GoogleModel | None:
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         if model:
-            raise ValueError("Set GEMINI_API_KEY to use a google: model.")
+            raise ValueError("Задайте GEMINI_API_KEY для использования модели google:.")
         return None
 
     model_name = model.removeprefix("google:") if model else "gemma-4-31b-it"
@@ -108,10 +107,10 @@ async def main() -> None:
         await legacy_main()
         return
     if mode not in {"bot", "worker"}:
-        raise SystemExit("Use bot, worker, cli or legacy.")
+        raise SystemExit("Используйте bot, worker, cli или legacy.")
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token:
-        raise SystemExit("Set TELEGRAM_BOT_TOKEN for Telegram or run the cli command.")
+        raise SystemExit("Задайте TELEGRAM_BOT_TOKEN для Telegram или запустите команду cli.")
     allowed = parse_allowed_user_ids(os.environ.get("TELEGRAM_ALLOWED_USER_IDS", ""))
     if mode == "bot":
         await run_bot(token, allowed)

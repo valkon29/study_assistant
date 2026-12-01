@@ -20,9 +20,9 @@ async def send_due_reminders(
         try:
             await bot.send_message(
                 session.chat_id,
-                f"Study reminder · {session.goal}\n"
-                f"Deadline: {session.deadline.isoformat()} (UTC)\n"
-                "Use /next to resume your quiz.",
+                f"Напоминание об учёбе · {session.goal}\n"
+                f"Дедлайн: {session.deadline.isoformat()} (UTC)\n"
+                "Используйте /next, чтобы продолжить тест.",
             )
         except TelegramAPIError as exc:
             logger.warning("Reminder %d failed (%s)", session.id, type(exc).__name__)

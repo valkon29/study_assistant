@@ -65,14 +65,14 @@ class QuizGenerator:
     async def generate(self, goal: str) -> Quiz:
         if self.agent is None:
             return Quiz(
-                question="Which study technique is an example of active recall?",
+                question="Какой приём обучения является примером активного вспоминания?",
                 options=[
-                    "Rereading your notes",
-                    "Explaining the idea from memory",
-                    "Highlighting",
+                    "Перечитывание своих конспектов",
+                    "Объяснение идеи по памяти",
+                    "Выделение текста маркером",
                 ],
                 correct_option=1,
-                explanation="Retrieving an idea from memory practices recalling it later.",
+                explanation="Извлечение идеи из памяти тренирует её последующее вспоминание.",
             )
 
         context = SearchContext(self.search_client)

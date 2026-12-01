@@ -76,7 +76,7 @@ def make_study_router(jobs: JobStore, allowed: frozenset[int]) -> Router:
         if user_id not in allowed:
             if (message.text or "").split(" ", 1)[0].split("@", 1)[0] == "/start":
                 await message.answer(
-                    f"Your Telegram user ID is {user_id}. Ask the operator for access."
+                    f"Ваш Telegram ID — {user_id}. Обратитесь к оператору для доступа."
                 )
             return
         if (
@@ -84,10 +84,10 @@ def make_study_router(jobs: JobStore, allowed: frozenset[int]) -> Router:
             and message.document.file_size
             and message.document.file_size > MAX_DOCUMENT
         ):
-            await message.answer("Send a document under 20 MB.")
+            await message.answer("Отправьте документ размером до 20 МБ.")
             return
         if not (message.text or message.document):
-            await message.answer("Send a question or a PDF, Markdown or text document.")
+            await message.answer("Отправьте вопрос или документ PDF, Markdown или текст.")
             return
         payload = StudyRequest(
             text=(message.text or message.caption or "")[:4096],
@@ -101,7 +101,7 @@ def make_study_router(jobs: JobStore, allowed: frozenset[int]) -> Router:
             payload,
         )
         if message.document:
-            await message.answer("Document queued.")
+            await message.answer("Документ поставлен в очередь.")
 
     @router.callback_query()
     async def receive_button(callback: CallbackQuery) -> None:
@@ -111,10 +111,10 @@ def make_study_router(jobs: JobStore, allowed: frozenset[int]) -> Router:
             or message.chat.type != ChatType.PRIVATE
             or callback.from_user.id not in allowed
         ):
-            await callback.answer("This action is unavailable.")
+            await callback.answer("Это действие недоступно.")
             return
         if not callback.data or len(callback.data) > 64:
-            await callback.answer("This button has expired.")
+            await callback.answer("Эта кнопка устарела.")
             return
         await accept(
             callback.from_user.id,
@@ -345,7 +345,7 @@ async def process_job(
                 )
                 document = destination.getvalue()
             if document is not None and len(document) > MAX_DOCUMENT:
-                reply = Reply(text="Send a document under 20 MB.")
+                reply = Reply(text="Отправьте документ размером до 20 МБ.")
             else:
                 async with asyncio.timeout(240):
                     reply = await app.handle(
@@ -362,7 +362,7 @@ async def process_job(
             await jobs.ready(
                 job,
                 Reply(
-                    text="The request could not be completed. Use /retry or repeat it."
+                    text="Не удалось выполнить запрос. Используйте /retry или повторите его."
                 ),
             )
         else:
@@ -418,20 +418,20 @@ async def run_worker(token: str, allowed: frozenset[int], model) -> None:
 
 async def run_cli(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(
-        description="Run the keyless study workflow against local PostgreSQL."
+        description="Запустить рабочий процесс обучения без ключей поверх локального PostgreSQL."
     )
     parser.add_argument("text", nargs="?", default="")
     parser.add_argument(
-        "--learner", type=int, default=-1, help="Negative local learner ID."
+        "--learner", type=int, default=-1, help="Отрицательный локальный ID ученика."
     )
-    parser.add_argument("--action", help="Run a button's printed action.")
+    parser.add_argument("--action", help="Запустить напечатанное действие кнопки.")
     parser.add_argument(
-        "--file", type=Path, help="Upload a local PDF, text file or Markdown file."
+        "--file", type=Path, help="Загрузить локальный PDF, текстовый или Markdown-файл."
     )
-    parser.add_argument("--job", type=int, help="Read or resume a local job.")
+    parser.add_argument("--job", type=int, help="Прочитать или возобновить локальную задачу.")
     args = parser.parse_args(argv)
     if args.learner >= 0:
-        parser.error("Choose a negative local learner ID.")
+        parser.error("Выберите отрицательный локальный ID ученика.")
     conninfo = connection_string()
     await Storage(conninfo).migrate()
     goals = GoalStore(conninfo)
@@ -446,9 +446,9 @@ async def run_cli(argv: list[str]) -> None:
         if args.file:
             goal = await goals.get(args.learner)
             if goal is None:
-                parser.error("Use /goal before adding a file.")
+                parser.error("Используйте /goal перед добавлением файла.")
             if args.file.stat().st_size > MAX_DOCUMENT:
-                parser.error("Use a file under 20 MB.")
+                parser.error("Используйте файл размером до 20 МБ.")
             label = args.text.casefold().strip().split(maxsplit=1)
             resource = await library.register_upload(
                 args.learner,
@@ -462,7 +462,7 @@ async def run_cli(argv: list[str]) -> None:
         job_id = await jobs.enqueue(args.learner, None, f"cli:{uuid4()}", request)
     state = await jobs.read(args.learner, job_id)
     if state is None:
-        parser.error("Job does not exist for this learner.")
+        parser.error("Задача не существует для этого ученика.")
     while await process_job(app, jobs, None, frozenset(), job_id=job_id):
         pass
     state, reply = await jobs.read(args.learner, job_id)
@@ -477,4 +477,4 @@ async def run_cli(argv: list[str]) -> None:
             )
             if stored:
                 resource, _ = stored
-                print(f"Stored source: {resource.file_name or resource.title}")
+                print(f"Сохранённый источник: {resource.file_name or resource.title}")

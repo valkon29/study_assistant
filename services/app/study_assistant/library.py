@@ -249,7 +249,7 @@ class TavilySearch:
             ]
         except (httpx.HTTPError, TypeError, ValueError, KeyError) as exc:
             raise LibraryError(
-                "search_failed", "Web search is unavailable.", retryable=True
+                "search_failed", "Веб-поиск недоступен.", retryable=True
             ) from exc
 
 
@@ -257,12 +257,12 @@ def _normalize_url(value: str) -> httpx.URL:
     try:
         url = httpx.URL(value)
     except (TypeError, ValueError, httpx.InvalidURL) as exc:
-        raise LibraryError("invalid_url", "Enter a valid public URL.") from exc
+        raise LibraryError("invalid_url", "Введите корректную публичную ссылку.") from exc
     if url.scheme not in {"http", "https"} or not url.host or url.userinfo:
-        raise LibraryError("invalid_url", "Enter a public HTTP or HTTPS URL.")
+        raise LibraryError("invalid_url", "Введите публичную HTTP- или HTTPS-ссылку.")
     url = url.copy_with(fragment=None)
     if len(str(url).encode()) > 2000:
-        raise LibraryError("invalid_url", "The source URL is too long.")
+        raise LibraryError("invalid_url", "Ссылка на источник слишком длинная.")
     return url
 
 
@@ -279,14 +279,14 @@ async def _public_destination(url: httpx.URL) -> str:
         for candidate in candidates
     ):
         raise LibraryError(
-            "non_public_url", "The URL must resolve to a public address."
+            "non_public_url", "Ссылка должна вести на публичный адрес."
         )
     return str(min(candidates, key=lambda candidate: candidate.version))
 
 
 def _check_size(size: int) -> None:
     if size > MAX_FILE_BYTES:
-        raise LibraryError("file_too_large", "The file exceeds the 20 MB limit.")
+        raise LibraryError("file_too_large", "Файл превышает лимит 20 МБ.")
 
 
 async def download_public(value: str) -> Download:
@@ -324,7 +324,7 @@ async def download_public(value: str) -> Download:
                         != "identity"
                     ):
                         raise LibraryError(
-                            "unsupported_format", "The server returned compressed data."
+                            "unsupported_format", "Сервер вернул сжатые данные."
                         )
                     length = response.headers.get("content-length", "")
                     if length.isascii() and length.isdigit():
@@ -344,20 +344,20 @@ async def download_public(value: str) -> Download:
                     )
     except httpx.InvalidURL as exc:
         raise LibraryError(
-            "invalid_url", "The website returned an invalid redirect."
+            "invalid_url", "Сайт вернул некорректный редирект."
         ) from exc
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         raise LibraryError(
             "download_failed",
-            "The website did not provide the file.",
+            "Сайт не предоставил файл.",
             retryable=status == 429 or status >= 500,
         ) from exc
     except (httpx.RequestError, socket.gaierror, TimeoutError) as exc:
         raise LibraryError(
-            "download_failed", "Could not download the source.", retryable=True
+            "download_failed", "Не удалось скачать источник.", retryable=True
         ) from exc
-    raise LibraryError("too_many_redirects", "The URL redirected too many times.")
+    raise LibraryError("too_many_redirects", "Слишком много редиректов по ссылке.")
 
 
 def _clean_name(name: str) -> str:
@@ -374,7 +374,7 @@ def _file_type(
         return "pdf", "application/pdf"
     if mime == "application/pdf" or extension == ".pdf":
         raise LibraryError(
-            "unreadable_pdf", "This file does not contain a readable PDF."
+            "unreadable_pdf", "В файле нет читаемого PDF."
         )
     if mime in {"text/html", "application/xhtml+xml"}:
         return "web", mime
@@ -388,7 +388,7 @@ def _file_type(
         if extension in {".html", ".htm"}:
             return "web", "text/html"
     raise LibraryError(
-        "unsupported_format", "Use a PDF, a text or Markdown file, or a public webpage."
+        "unsupported_format", "Используйте PDF, текстовый или Markdown-файл либо публичную веб-страницу."
     )
 
 
@@ -469,10 +469,10 @@ def _pdf_sections(data: bytes) -> Iterable[tuple[str, Locator]]:
     try:
         reader = PdfReader(BytesIO(data))
         if reader.is_encrypted:
-            raise LibraryError("encrypted_pdf", "Upload an unencrypted PDF.")
+            raise LibraryError("encrypted_pdf", "Загрузите незашифрованный PDF.")
         if len(reader.pages) > MAX_PAGES:
             raise LibraryError(
-                "file_too_large", "Split the PDF into at most 500 pages per file."
+                "file_too_large", "Разделите PDF: не более 500 страниц на файл."
             )
         for number, page in enumerate(reader.pages, start=1):
             # Syllabus agendas often put several numbered sections on one PDF page.
@@ -505,7 +505,7 @@ def _pdf_sections(data: bytes) -> Iterable[tuple[str, Locator]]:
         IndexError,
         TypeError,
     ) as exc:
-        raise LibraryError("unreadable_pdf", "This PDF could not be read.") from exc
+        raise LibraryError("unreadable_pdf", "Не удалось прочитать этот PDF.") from exc
 
 
 def _sections(
@@ -533,7 +533,7 @@ def _sections(
         text = data.decode("utf-8-sig")
     except UnicodeError as exc:
         raise LibraryError(
-            "unreadable_text", "Save text and Markdown as UTF-8."
+            "unreadable_text", "Сохраните текст и Markdown в кодировке UTF-8."
         ) from exc
     yield from _markdown_sections(text.replace("\x00", " "))
 
@@ -554,7 +554,7 @@ def _extract(
             chunks.append((text[start:end].strip(), locator))
             if len(chunks) > MAX_CHUNKS:
                 raise LibraryError(
-                    "file_too_large", "Split this source into smaller files."
+                    "file_too_large", "Разделите этот источник на файлы поменьше."
                 )
             if end == len(text):
                 break
@@ -565,7 +565,7 @@ def _extract(
     if not chunks:
         raise LibraryError(
             "no_text",
-            "No readable text was found. For a scanned PDF, upload a copy with selectable text.",
+            "Читаемый текст не найден. Для отсканированного PDF загрузите версию с выделяемым текстом.",
         )
     return chunks
 
@@ -639,7 +639,7 @@ class Library:
             ".markdown",
         }:
             raise LibraryError(
-                "unsupported_format", "Upload a PDF, TXT, or Markdown document."
+                "unsupported_format", "Загрузите документ PDF, TXT или Markdown."
             )
         kind, content_type = _file_type(name, data, "")
         resource_id = uuid4()
@@ -676,7 +676,7 @@ class Library:
             )
             row = await cursor.fetchone()
             if row is None:
-                raise LibraryError("goal_not_found", "This study goal is unavailable.")
+                raise LibraryError("goal_not_found", "Эта учебная цель недоступна.")
             if row["id"] == resource_id:
                 await self._put(key, data)
         return Resource.model_validate(row)
@@ -725,7 +725,7 @@ class Library:
             )
             row = await cursor.fetchone()
             if row is None:
-                raise LibraryError("goal_not_found", "This study goal is unavailable.")
+                raise LibraryError("goal_not_found", "Эта учебная цель недоступна.")
         return Resource.model_validate(row)
 
     async def _put(self, key: str, data: bytes) -> None:
@@ -733,7 +733,7 @@ class Library:
             await asyncio.to_thread(self.blob_store.put, key, data)
         except OSError as exc:
             raise LibraryError(
-                "storage_failed", "Could not store the original file.", retryable=True
+                "storage_failed", "Не удалось сохранить исходный файл.", retryable=True
             ) from exc
 
     @staticmethod
@@ -747,7 +747,7 @@ class Library:
             except OSError as exc:
                 raise LibraryError(
                     "storage_failed",
-                    "The original file is unavailable.",
+                    "Исходный файл недоступен.",
                     retryable=True,
                 ) from exc
             return Download(
@@ -758,7 +758,7 @@ class Library:
             document = _CATALOG.get(PurePosixPath(url.path).stem)
             if document is None:
                 raise LibraryError(
-                    "resource_not_found", "This sample source is unavailable."
+                    "resource_not_found", "Этот пример источника недоступен."
                 )
             title, body = document
             return Download(
@@ -782,7 +782,7 @@ class Library:
             )
             row = await cursor.fetchone()
             if row is None:
-                raise LibraryError("resource_not_found", "This source is unavailable.")
+                raise LibraryError("resource_not_found", "Этот источник недоступен.")
             resource = Resource.model_validate(row)
             if resource.status == "ready":
                 return resource
@@ -841,7 +841,7 @@ class Library:
             )
             row = await cursor.fetchone()
             if row is None:
-                raise LibraryError("resource_not_found", "This source is unavailable.")
+                raise LibraryError("resource_not_found", "Этот источник недоступен.")
             if row["status"] == "ready":
                 return Resource.model_validate(row)
             if not resource.object_key:
@@ -895,7 +895,7 @@ class Library:
             )
             row = await cursor.fetchone()
         if row is None:
-            raise LibraryError("resource_not_found", "This source is unavailable.")
+            raise LibraryError("resource_not_found", "Этот источник недоступен.")
         return Resource.model_validate(row)
 
     async def list_resources(self, learner_id: int, goal_id: UUID) -> list[Resource]:

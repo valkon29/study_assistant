@@ -238,7 +238,7 @@ class StudyGenerator:
     ) -> Output:
         if self.model is None:
             raise GenerationUnavailable(
-                "Configure a study generation model for this goal."
+                "Настройте модель генерации для этой учебной цели."
             )
         payload = json.dumps(to_jsonable_python(data), ensure_ascii=False)
         feedback = ""
@@ -268,7 +268,7 @@ class StudyGenerator:
                 return output
             except (TimeoutError, ModelHTTPError, httpx.HTTPError, UserError) as exc:
                 raise GenerationUnavailable(
-                    "The configured model could not finish this step. Try again or check its settings."
+                    "Модель не смогла завершить этот шаг. Попробуйте ещё раз или проверьте её настройки."
                 ) from exc
             except (AgentRunError, ValueError) as exc:
                 reason = (
@@ -278,7 +278,7 @@ class StudyGenerator:
                 )
                 feedback = f"\nCorrection required: {reason} Return a valid response for the same data."
         raise InvalidGeneration(
-            "The model did not return a valid result for this study step."
+            "Модель не вернула корректный результат для этого шага обучения."
         )
 
     async def intake(
@@ -314,12 +314,12 @@ class StudyGenerator:
                 questions=[
                     IntakeQuestion(field=field, prompt=prompt)
                     for field, prompt in (
-                        ("target_outcome", "What should you be able to do by the end?"),
-                        ("due_on", "When do you need to be ready?"),
-                        ("weekly_minutes", "How many hours can you study each week?"),
+                        ("target_outcome", "Что вы должны уметь делать к концу обучения?"),
+                        ("due_on", "Когда вам нужно быть готовым?"),
+                        ("weekly_minutes", "Сколько часов в неделю вы можете заниматься?"),
                         (
                             "starting_level",
-                            "What do you already know about this topic?",
+                            "Что вы уже знаете об этой теме?",
                         ),
                     )
                     if not draft.get(field) and field not in fields
@@ -524,7 +524,7 @@ class StudyGenerator:
         if excluded_text(message, settings.rules):
             return TutorIntent(
                 kind="out_of_scope",
-                clarification="That topic is excluded in this study goal. You can change the goal rules in settings.",
+                clarification="Эта тема исключена в данной учебной цели. Изменить правила можно в настройках.",
             )
         topics = [
             item if isinstance(item, RecallTopic) else RecallTopic.model_validate(item)
@@ -645,7 +645,7 @@ class StudyGenerator:
         if not evidence:
             return TutorReply(
                 kind="needs_sources",
-                follow_up="I need an eligible passage for that topic. You can add course notes or a resource.",
+                follow_up="Для этой темы нужен подходящий фрагмент. Добавьте конспект или материал.",
             )
         if self.model is None:
             return _demo_answer(intent, evidence)
@@ -710,7 +710,7 @@ class StudyGenerator:
     ) -> CheckpointDraft:
         if not evidence:
             raise InvalidGeneration(
-                "Add eligible material before generating this checkpoint."
+                "Добавьте подходящий материал перед созданием контрольной работы."
             )
         keys = {concept.key for concept in lesson.concepts}
         expected = set(missed_concept_keys) & keys
@@ -923,7 +923,7 @@ def _demo_plan(settings: GoalSettings, sections: Sequence[CourseSection]) -> Pla
         stage_title = "Applied NLP interview"
     else:
         raise GenerationUnavailable(
-            "Configure a generation model for a new topic or open an included demo."
+            "Настройте модель генерации для новой темы или откройте встроенный демо-курс."
         )
 
     section_map = {}
@@ -936,15 +936,15 @@ def _demo_plan(settings: GoalSettings, sections: Sequence[CourseSection]) -> Pla
             ]
             if len(matching) != 1:
                 raise GenerationUnavailable(
-                    "Configure a generation model for this course outline."
+                    "Настройте модель генерации для этой программы курса."
                 )
             section_map.setdefault(matching[0], []).append(section.key)
         if any(key not in section_map for key, _, _, _ in samples):
             raise GenerationUnavailable(
-                "The included course demo needs the full sample outline."
+                "Встроенный демо-курс требует полный образец программы."
             )
     elif settings.follow_course_order:
-        raise InvalidGeneration("Add a readable syllabus or confirm its outline first.")
+        raise InvalidGeneration("Сначала добавьте читаемую программу или подтвердите её структуру.")
 
     requested = {}
     for topic_name in settings.required_topics:
@@ -956,7 +956,7 @@ def _demo_plan(settings: GoalSettings, sections: Sequence[CourseSection]) -> Pla
         ]
         if len(exact) != 1:
             raise GenerationUnavailable(
-                f"Configure a generation model to cover this goal's full scope: {topic_name}."
+                f"Настройте модель генерации, чтобы охватить всю область цели: {topic_name}."
             )
         requested.setdefault(exact[0], []).append(topic_name)
     excluded = {
@@ -970,7 +970,7 @@ def _demo_plan(settings: GoalSettings, sections: Sequence[CourseSection]) -> Pla
             required.add(prerequisite)
     if required & excluded:
         raise InvalidGeneration(
-            "A needed lesson conflicts with the goal's exclusions. Adjust the outcomes or rules."
+            "Нужный урок конфликтует с исключениями цели. Скорректируйте результаты или правила."
         )
 
     included = {key for key, _, _, _ in samples} - excluded
@@ -979,7 +979,7 @@ def _demo_plan(settings: GoalSettings, sections: Sequence[CourseSection]) -> Pla
             included.discard(dependent)
     if not included:
         raise InvalidGeneration(
-            "Adjust this goal so it includes at least one available lesson."
+            "Скорректируйте цель так, чтобы она включала хотя бы один доступный урок."
         )
     lessons = [
         {
@@ -1112,17 +1112,17 @@ def _find_recall(
         choices = ", ".join(dict.fromkeys(item.label for item in topics[:5]))
         return TutorIntent(
             kind="clarify",
-            clarification=f"Which topic from yesterday would you like to revisit? {choices}.",
+            clarification=f"Какую тему со вчерашнего занятия повторить? {choices}.",
         )
     if latest:
         date_text = f" on {latest.studied_on.isoformat()}" if latest.studied_on else ""
         return TutorIntent(
             kind="clarify",
-            clarification=f"I have no recorded study from yesterday. The most recent topic was {latest.label}{date_text}. Would you like to review it?",
+            clarification=f"За вчера нет записей об учёбе. Последняя тема — {latest.label}{date_text}. Повторить её?",
         )
     return TutorIntent(
         kind="clarify",
-        clarification="I have no study recorded for yesterday. Which topic should we review?",
+        clarification="За вчера нет записей об учёбе. Какую тему повторим?",
     )
 
 
@@ -1151,7 +1151,7 @@ def _demo_answer(intent: TutorIntent, evidence: Sequence[Evidence]) -> TutorRepl
     if not candidates:
         return TutorReply(
             kind="needs_sources",
-            follow_up="I could not find a passage that supports that question.",
+            follow_up="Не удалось найти фрагмент, подтверждающий этот вопрос.",
         )
     selected = candidates[0]
     content = " ".join(selected.text.split())
@@ -1181,7 +1181,7 @@ def _demo_checkpoint(
                     )
     if not concepts or any(concept.key not in facts for concept in concepts):
         raise InvalidGeneration(
-            "Add a passage with enough text to assess every concept in this lesson."
+            "Добавьте фрагмент с достаточным текстом для проверки каждой темы этого урока."
         )
 
     prompts = (
