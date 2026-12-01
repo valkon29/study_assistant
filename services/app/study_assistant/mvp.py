@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
@@ -50,6 +51,11 @@ HELP = (
     "/settings changes your deadline, weekly hours, time zone or reminder time.\n"
     "/rules saves topic exclusions or a course-only rule. /ask sends a question."
 )
+
+_CITATION_ID = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+_CITATION_GROUP = re.compile(r"\[([^\[\]]*)\]")
 
 
 class StudyApp:
@@ -1081,6 +1087,31 @@ class StudyApp:
         ]
 
     @staticmethod
+    def _render_citations(
+        text: str, citations: dict[UUID, int]
+    ) -> tuple[str, set[UUID]]:
+        """Rewrite inline [chunk-id, ...] markers to numbered [n, ...] citations.
+
+        The model is asked to cite chunk IDs and sometimes writes them inline in
+        the answer text; the source list and buttons use numbered references, so
+        those markers are rewritten to match. Returns the rewritten text and the
+        set of chunk IDs already cited inline (so they are not repeated).
+        """
+        cited: set[UUID] = set()
+
+        def rewrite(match: re.Match[str]) -> str:
+            ids = [UUID(token) for token in _CITATION_ID.findall(match.group(1))]
+            numbers = [citations[key] for key in ids if key in citations]
+            cited.update(key for key in ids if key in citations)
+            return (
+                f"[{', '.join(str(number) for number in numbers)}]"
+                if numbers
+                else match.group(0)
+            )
+
+        return _CITATION_GROUP.sub(rewrite, text), cited
+
+    @staticmethod
     def _source_buttons(evidence: list[Evidence]) -> list[Button]:
         seen = set()
         buttons = []
@@ -1363,14 +1394,15 @@ class StudyApp:
         lookup = {item.chunk_id: item for item in evidence}
         used = [lookup[key] for key in used_ids if key in lookup]
         citations = {item.chunk_id: index for index, item in enumerate(used, 1)}
-        blocks = [
-            block.text
-            + " "
-            + " ".join(
-                f"[{citations[key]}]" for key in block.chunk_ids if key in citations
-            )
-            for block in answer.blocks
-        ]
+        blocks = []
+        for block in answer.blocks:
+            text, cited = self._render_citations(block.text, citations)
+            remaining = [
+                key for key in block.chunk_ids if key in citations and key not in cited
+            ]
+            if remaining:
+                text += " " + " ".join(f"[{citations[key]}]" for key in remaining)
+            blocks.append(text)
         text = "\n\n".join(
             blocks + (["\n".join(self._citation_lines(used))] if used else [])
         )
