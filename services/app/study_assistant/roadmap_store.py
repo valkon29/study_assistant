@@ -63,7 +63,7 @@ class GoalStore:
                 raise
             raise RoadmapError(
                 "current_goal_exists",
-                "Archive your current goal before starting another.",
+                "Архивируйте текущую цель перед началом новой.",
             ) from exc
         return goal
 
@@ -131,7 +131,7 @@ class GoalStore:
             if goal.status in {"active", "completed"} and goal.settings is None:
                 raise RoadmapError(
                     "goal_unconfirmed",
-                    "Confirm goal settings before activating the goal.",
+                    "Подтвердите настройки цели перед её активацией.",
                 )
             if goal == original:
                 return goal
@@ -245,7 +245,7 @@ class GoalStore:
             )
             if cursor.rowcount != 1:
                 raise RoadmapError(
-                    "unknown_lesson", "A lesson ID belongs to another goal."
+                    "unknown_lesson", "ID урока принадлежит другой цели."
                 )
         old_edges = (
             {

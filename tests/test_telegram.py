@@ -92,13 +92,13 @@ async def test_telegram_quiz_flow():
 
     storage.record_answer.assert_awaited_once_with(42, 1, 0)
     assert isinstance(telegram.await_args_list[0].args[1], AnswerCallbackQuery)
-    assert "Explaining the idea from memory" in telegram.await_args.args[1].text
+    assert "Объяснение идеи по памяти" in telegram.await_args.args[1].text
 
     storage.latest_session.return_value = storage.record_answer.return_value
     await dispatcher.feed_raw_update(
         bot, {"update_id": 3, "message": {**message, "text": "/status"}}
     )
-    assert "Quiz complete · incorrect" in telegram.await_args.args[1].text
+    assert "Тест завершён · неверно" in telegram.await_args.args[1].text
 
 
 @pytest.mark.parametrize("allowed_user_ids", [frozenset(), frozenset({42})])
@@ -124,7 +124,7 @@ async def test_unlisted_sender_gets_only_their_id(allowed_user_ids):
     response = telegram.await_args.args[1]
     assert (
         response.text
-        == "Your Telegram user ID is 99.\nAsk the bot administrator to add you."
+        == "Ваш Telegram ID — 99.\nПопросите администратора бота добавить вас."
     )
     telegram.reset_mock()
 

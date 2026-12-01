@@ -309,7 +309,7 @@ def _safe_key(label: str) -> str:
     key = re.sub(r"[^\w]+", "-", _normalise(label)).strip("-")
     if not key:
         raise RoadmapError(
-            "invalid_concept", "Use a descriptive name for every lesson concept."
+            "invalid_concept", "Дайте описательное имя каждой теме урока."
         )
     return key
 
@@ -382,18 +382,18 @@ def _concepts(draft: DraftLesson, existing: dict[str, Concept]) -> list[Concept]
         known = existing.get(key)
         if ref.existing_key is not None and known is None:
             raise RoadmapError(
-                "unknown_concept", f"Unknown concept reference in {draft.title}."
+                "unknown_concept", f"Неизвестная ссылка на тему в {draft.title}."
             )
         if known is not None and _normalise(known.label) != _normalise(ref.label):
             raise RoadmapError(
-                "invalid_concept", f"Conflicting names refer to concept {key}."
+                "invalid_concept", f"Разные имена ссылаются на тему {key}."
             )
         concept = known or Concept(key=key, label=ref.label)
         existing[key] = concept
         concepts.append(concept)
     if len({concept.key for concept in concepts}) != len(concepts):
         raise RoadmapError(
-            "duplicate_concept", f"{draft.title} lists the same concept twice."
+            "duplicate_concept", f"{draft.title} дважды перечисляет одну и ту же тему."
         )
     return concepts
 
@@ -409,16 +409,16 @@ def _sort_draft(
         if before not in lessons or after not in lessons:
             raise RoadmapError(
                 "missing_prerequisite",
-                "A prerequisite refers to a lesson outside the plan.",
+                "Пререквизит ссылается на урок вне плана.",
             )
         if before == after:
             raise RoadmapError(
-                "self_prerequisite", f"{lessons[after].title} requires itself."
+                "self_prerequisite", f"{lessons[after].title} требует сам себя."
             )
         if before in parents[after]:
             raise RoadmapError(
                 "duplicate_prerequisite",
-                f"Repeated prerequisite for {lessons[after].title}.",
+                f"Повторяющийся пререквизит для {lessons[after].title}.",
             )
         parents[after].add(before)
     graph = TopologicalSorter(parents)
@@ -427,7 +427,7 @@ def _sort_draft(
     except CycleError as exc:
         names = " → ".join(lessons[key].title for key in exc.args[1])
         raise RoadmapError(
-            "prerequisite_cycle", f"Resolve the circular prerequisites: {names}."
+            "prerequisite_cycle", f"Устраните циклические пререквизиты: {names}."
         ) from exc
 
     order = {key: i for i, key in enumerate(lessons)}
@@ -443,15 +443,15 @@ def _sort_draft(
             if key not in section_for:
                 raise RoadmapError(
                     "syllabus_conflict",
-                    f"Choose a valid syllabus section for {lesson.title}.",
+                    f"Выберите корректный раздел программы для {lesson.title}.",
                 )
         for after, dependencies in parents.items():
             for before in sorted(dependencies):
                 if section_for[before] > section_for[after]:
                     raise RoadmapError(
                         "syllabus_conflict",
-                        f"{lessons[after].title} requires {lessons[before].title} from a later "
-                        "section. Confirm a compatible course order or prerequisite.",
+                        f"{lessons[after].title} требует {lessons[before].title} из более позднего "
+                        "раздела. Подтвердите совместимый порядок курса или пререквизит.",
                     )
     ready = list(graph.get_ready())
     ordered = []
@@ -477,7 +477,7 @@ def _check_required_topics(
         ):
             raise RoadmapError(
                 "unknown_required_topic",
-                f"{lesson.title} refers to an unknown goal topic.",
+                f"{lesson.title} ссылается на неизвестную тему цели.",
             )
     missing = []
     for topic in settings.required_topics:
@@ -486,7 +486,7 @@ def _check_required_topics(
         if excluded_text(topic, settings.rules):
             raise RoadmapError(
                 "excluded_topic",
-                f"{topic} is both required and excluded. Update the goal.",
+                f"{topic} одновременно обязательна и исключена. Обновите цель.",
             )
         if not any(
             _normalise(topic)
@@ -505,7 +505,7 @@ def _check_required_topics(
     if missing:
         raise RoadmapError(
             "missing_required_topic",
-            f"Add lessons for required topics: {', '.join(missing)}.",
+            f"Добавьте уроки для обязательных тем: {', '.join(missing)}.",
         )
 
 
@@ -568,8 +568,8 @@ def _schedule(
     if total > available:
         raise RoadmapError(
             "schedule_conflict",
-            f"The remaining plan needs {total} minutes and you have {available}. "
-            "Reduce the scope, add weekly time, or move the deadline.",
+            f"Оставшийся план требует {total} минут, а у вас {available}. "
+            "Сократите объём, добавьте время в неделю или перенесите дедлайн.",
         )
     due_dates = {}
     if not active:
@@ -589,21 +589,21 @@ def build_roadmap(goal: Goal, draft: PlanDraft, today: date | None = None) -> Ro
     settings = goal.settings
     if settings is None:
         raise RoadmapError(
-            "goal_unconfirmed", "Confirm the goal before generating a roadmap."
+            "goal_unconfirmed", "Подтвердите цель перед построением плана."
         )
     if draft.issues:
         issue = draft.issues[0]
         raise RoadmapError(issue.kind, issue.message)
     if not draft.stages:
-        raise RoadmapError("empty_plan", "Add at least one lesson for this goal.")
+        raise RoadmapError("empty_plan", "Добавьте хотя бы один урок для этой цели.")
     if settings.follow_course_order and not goal.course_outline:
         raise RoadmapError(
-            "outline_required", "Upload the syllabus or confirm an ordered outline."
+            "outline_required", "Загрузите программу или подтвердите упорядоченный план."
         )
     sections = {section.key: i for i, section in enumerate(goal.course_outline)}
     if len(sections) != len(goal.course_outline):
         raise RoadmapError(
-            "syllabus_conflict", "The syllabus outline has a duplicate section key."
+            "syllabus_conflict", "В плане программы есть повторяющийся ключ раздела."
         )
     display_sections = sections if settings.follow_course_order else {}
     draft_lessons: dict[str, DraftLesson] = {}
@@ -617,17 +617,17 @@ def build_roadmap(goal: Goal, draft: PlanDraft, today: date | None = None) -> Ro
         if excluded_text(" ".join((stage.title, *stage.objectives)), settings.rules):
             raise RoadmapError(
                 "excluded_topic",
-                f"{stage.title} includes an excluded topic. Adjust the roadmap.",
+                f"{stage.title} содержит исключённую тему. Скорректируйте план.",
             )
         for lesson in stage.lessons:
             if lesson.key in draft_lessons:
                 raise RoadmapError(
-                    "duplicate_lesson", f"Duplicate roadmap lesson key: {lesson.key}."
+                    "duplicate_lesson", f"Повторяющийся ключ урока в плане: {lesson.key}."
                 )
             if any(key not in sections for key in lesson.outline_section_keys):
                 raise RoadmapError(
                     "syllabus_conflict",
-                    f"{lesson.title} refers to an unknown syllabus section.",
+                    f"{lesson.title} ссылается на неизвестный раздел программы.",
                 )
             draft_lessons[lesson.key] = lesson
             stage_keys[lesson.key] = stage_key
@@ -638,7 +638,7 @@ def build_roadmap(goal: Goal, draft: PlanDraft, today: date | None = None) -> Ro
     required = {key for key, lesson in draft_lessons.items() if lesson.required}
     if not required:
         raise RoadmapError(
-            "empty_required_plan", "Add lessons that meet the confirmed outcome."
+            "empty_required_plan", "Добавьте уроки, соответствующие подтверждённому результату."
         )
     for key in reversed(ordered_keys):
         if key in required:
@@ -663,7 +663,7 @@ def build_roadmap(goal: Goal, draft: PlanDraft, today: date | None = None) -> Ro
     ]
     if len(explicit_ids) != len(set(explicit_ids)):
         raise RoadmapError(
-            "unknown_lesson", "The draft reuses the same lesson more than once."
+            "unknown_lesson", "Черновик использует один и тот же урок более одного раза."
         )
     for index, key in enumerate(ordered_keys, start=1):
         item = draft_lessons[key]
@@ -674,12 +674,12 @@ def build_roadmap(goal: Goal, draft: PlanDraft, today: date | None = None) -> Ro
         ):
             raise RoadmapError(
                 "excluded_topic",
-                f"{item.title} requires an excluded topic. Choose another path or update the goal.",
+                f"{item.title} требует исключённую тему. Выберите другой путь или обновите цель.",
             )
         explicit_id = item.existing_lesson_id
         if explicit_id is not None and explicit_id not in active_by_id:
             raise RoadmapError(
-                "unknown_lesson", f"{item.title} refers to an unknown lesson ID."
+                "unknown_lesson", f"{item.title} ссылается на неизвестный ID урока."
             )
         candidates = (
             [active_by_id[explicit_id]]
@@ -761,27 +761,27 @@ def build_roadmap(goal: Goal, draft: PlanDraft, today: date | None = None) -> Ro
 def require_studyable(goal: Goal, lesson_id: UUID) -> Lesson:
     if goal.status not in {"active", "completed"} or goal.settings is None:
         raise RoadmapError(
-            "inactive_goal", "Confirm or open a current goal before studying."
+            "inactive_goal", "Подтвердите или откройте текущую цель перед началом обучения."
         )
     if goal.roadmap is None or goal.roadmap.goal_revision != goal.revision:
         raise RoadmapError(
-            "plan_pending", "Wait for the current roadmap before studying this lesson."
+            "plan_pending", "Дождитесь текущего плана перед изучением этого урока."
         )
     lesson = get_lesson(goal, lesson_id)
     if lesson is None:
         raise RoadmapError(
-            "lesson_unavailable", "This lesson is no longer on the roadmap."
+            "lesson_unavailable", "Этого урока больше нет в плане."
         )
     blocked = lesson_blockers(goal, lesson_id)
     if blocked:
         titles = {item.id: item.title for item in active_lessons(goal)}
         raise RoadmapError(
             "lesson_locked",
-            f"Complete these prerequisites: {', '.join(titles[i] for i in blocked)}.",
+            f"Сначала завершите эти пререквизиты: {', '.join(titles[i] for i in blocked)}.",
         )
     if lesson.material_status == "needs_sources":
         raise RoadmapError(
-            "needs_sources", f"Add source material for {lesson.title} first."
+            "needs_sources", f"Сначала добавьте материал для «{lesson.title}»."
         )
     return lesson
 
@@ -823,11 +823,11 @@ def publish_checkpoint(
     if not required_keys.issubset({item.concept_key for item in draft.questions}):
         raise RoadmapError(
             "invalid_checkpoint",
-            "The checkpoint does not cover the required lesson concepts.",
+            "Контрольная работа не покрывает обязательные темы урока.",
         )
     if goal.settings is None:
         raise RoadmapError(
-            "goal_unconfirmed", "Confirm the goal before publishing a checkpoint."
+            "goal_unconfirmed", "Подтвердите цель перед публикацией контрольной работы."
         )
     questions = []
     for item in draft.questions:
@@ -837,14 +837,14 @@ def publish_checkpoint(
         ):
             raise RoadmapError(
                 "invalid_checkpoint",
-                "A question lacks evidence for its lesson concept.",
+                "Вопросу не хватает подтверждения для его темы урока.",
             )
         if excluded_text(
             " ".join((item.prompt, *item.choices, item.explanation)),
             goal.settings.rules,
         ):
             raise RoadmapError(
-                "excluded_topic", "A checkpoint question contains an excluded topic."
+                "excluded_topic", "Вопрос контрольной работы содержит исключённую тему."
             )
         questions.append(
             Question(
@@ -887,7 +887,7 @@ def submit_attempt(
         ) != set((a.question_id, a.choice_id) for a in answers):
             raise RoadmapError(
                 "request_conflict",
-                "This submission key was used for different answers.",
+                "Этот ключ отправки был использован для других ответов.",
             )
         return previous
     checkpoint = next(
@@ -895,14 +895,14 @@ def submit_attempt(
     )
     if checkpoint is None or checkpoint.goal_revision != goal.revision:
         raise RoadmapError(
-            "checkpoint_stale", "Open the current checkpoint before submitting answers."
+            "checkpoint_stale", "Откройте текущую контрольную работу перед отправкой ответов."
         )
     if current_checkpoint(goal, checkpoint.lesson_id) != checkpoint or any(
         attempt.checkpoint_id == checkpoint_id for attempt in goal.attempts
     ):
         raise RoadmapError(
             "checkpoint_stale",
-            "This checkpoint has already been answered. Open the next one.",
+            "На эту контрольную работу уже есть ответы. Откройте следующую.",
         )
     lesson = require_studyable(goal, checkpoint.lesson_id)
     selected = {answer.question_id: answer.choice_id for answer in answers}
@@ -911,14 +911,14 @@ def submit_attempt(
     }:
         raise RoadmapError(
             "incomplete_answers",
-            "Select one answer for each question before submitting.",
+            "Выберите по одному ответу на каждый вопрос перед отправкой.",
         )
     wrong = []
     for question in checkpoint.questions:
         choice = selected[question.id]
         if choice not in {option.id for option in question.choices}:
             raise RoadmapError(
-                "invalid_answer", "An answer was not one of the available choices."
+                "invalid_answer", "Ответ не входит в доступные варианты."
             )
         if choice != question.correct_choice_id:
             wrong.append(question)

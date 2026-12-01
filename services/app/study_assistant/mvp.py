@@ -38,25 +38,43 @@ from .roadmap import (
 from .roadmap_store import GoalStore
 
 QUESTIONS = {
-    "target_outcome": "What should you be able to explain or do by the deadline?",
-    "starting_level": "What do you already know about this topic?",
-    "due_on": "When is your deadline? Use YYYY-MM-DD or enter a duration like 4 weeks.",
-    "weekly_minutes": "How many hours per week can you study?",
+    "target_outcome": "Что вы должны уметь объяснять или делать к дедлайну?",
+    "starting_level": "Что вы уже знаете по этой теме?",
+    "due_on": "Когда у вас дедлайн? Укажите ГГГГ-ММ-ДД или срок, например 4 недели.",
+    "weekly_minutes": "Сколько часов в неделю вы можете заниматься?",
 }
 SETTINGS_FIELDS = frozenset(GoalSettings.model_fields)
 HELP = (
-    "• /goal <topic> — start guided intake for a new goal.\n"
-    "• /demo nlp — load the bundled NLP example.\n"
-    "• /demo course — load the bundled course example.\n"
-    "• /roadmap — show your study plan.\n"
-    "• /library — browse your materials.\n"
-    "• /progress — show your progress.\n"
-    "• /next — continue to the next lesson.\n"
-    "• Send a file or /add <url> to add material.\n"
-    "• /settings — change deadline, weekly hours, time zone or reminder time.\n"
-    "• /rules — set topic exclusions or a course-only rule.\n"
-    "• /ask <question> — ask a question about your materials."
+    "• /goal <тема> — начать постановку новой цели.\n"
+    "• /demo nlp — загрузить встроенный пример по NLP.\n"
+    "• /demo course — загрузить встроенный пример курса.\n"
+    "• /roadmap — показать план обучения.\n"
+    "• /library — посмотреть материалы.\n"
+    "• /progress — показать прогресс.\n"
+    "• /next — перейти к следующему уроку.\n"
+    "• Отправьте файл или /add <ссылка>, чтобы добавить материал.\n"
+    "• /settings — изменить дедлайн, часы в неделю, часовой пояс или время напоминания.\n"
+    "• /rules — задать исключения тем или режим «только курс».\n"
+    "• /ask <вопрос> — задать вопрос по материалам."
 )
+
+_ACTION_LABELS = {
+    "wait_for_plan": "ожидание плана",
+    "adjust_goal": "уточнение цели",
+    "add_sources": "добавление источников",
+    "study": "изучение",
+    "review": "повторение",
+    "take_checkpoint": "контрольная работа",
+    "goal_complete": "цель достигнута",
+}
+_STATUS_LABELS = {
+    "locked": "заблокировано",
+    "pending": "ожидает",
+    "in_progress": "в процессе",
+    "review_needed": "нужно повторить",
+    "completed": "завершено",
+    "needs sources": "нужны источники",
+}
 
 _CITATION_ID = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -91,14 +109,15 @@ class StudyApp:
         except RoadmapError as error:
             return Reply(text=str(error))
         except GenerationError as error:
-            return Reply(text=f"{error}\nUse /retry to try again.")
+            return Reply(text=f"{error}\nИспользуйте /retry, чтобы попробовать снова.")
         except LibraryError as error:
             return Reply(text=str(error))
         except (ValidationError, ValueError) as error:
             if isinstance(error, ValidationError):
                 field = ".".join(map(str, error.errors()[0]["loc"]))
                 return Reply(
-                    text=f"Check the value for {field or 'the goal'}. Use /settings for input formats."
+                    text=f"Проверьте значение поля {field or 'цели'}. "
+                    "Используйте /settings для форматов ввода."
                 )
             return Reply(text=str(error))
 
@@ -127,7 +146,8 @@ class StudyApp:
             return await self._start_goal(learner_id, goal, arg, request_key)
         if goal is None:
             return Reply(
-                text="Use /goal Topic to start or /demo nlp to try an example."
+                text="Используйте /goal Тема, чтобы начать, "
+                "или /demo nlp, чтобы попробовать пример."
             )
         if request.action:
             return await self._action(goal, request.action, request_key)
@@ -135,12 +155,12 @@ class StudyApp:
             await self._save(
                 goal, lambda current: setattr(current, "status", "archived")
             )
-            return Reply(text="Goal archived. Use /goal to begin again.")
+            return Reply(text="Цель архивирована. Используйте /goal, чтобы начать заново.")
         if document is not None or request.resource_id is not None:
             return await self._upload(goal, request, document)
         if command in {"/add", "/syllabus", "/coursefile"}:
             if not arg:
-                return Reply(text=f"Use {command} followed by a public URL.")
+                return Reply(text=f"Используйте {command}, указав после него публичную ссылку.")
             return await self._upload(
                 goal, StudyRequest(text=command), None, url=arg.strip()
             )
@@ -191,13 +211,13 @@ class StudyApp:
         def update(current: Goal) -> None:
             if current.version != goal.version:
                 raise RoadmapError(
-                    "stale", "The goal changed. Open /progress and try again."
+                    "stale", "Цель изменилась. Откройте /progress и попробуйте снова."
                 )
             change(current)
 
         saved = await self.goals.mutate(goal.learner_id, goal.id, update)
         if saved is None:
-            raise RoadmapError("missing_goal", "This goal is no longer available.")
+            raise RoadmapError("missing_goal", "Эта цель больше недоступна.")
         return saved
 
     async def _start_goal(
@@ -207,11 +227,12 @@ class StudyApp:
             if current.status == "draft":
                 return self._intake_view(current)
             return Reply(
-                text="Use /progress to resume your goal or /archive to make room for a new one."
+                text="Используйте /progress, чтобы продолжить цель, "
+                "или /archive, чтобы освободить место для новой."
             )
         topic = message.strip()
         if not topic:
-            return Reply(text="Use /goal followed by the topic you want to study.")
+            return Reply(text="Используйте /goal, указав после него тему для изучения.")
         due = None
         leading, _, remaining = topic.partition(" ")
         if remaining:
@@ -277,17 +298,18 @@ class StudyApp:
                 prompt = goal.draft.get("_intake_questions", {}).get(field, question)
                 return Reply(text="\n\n".join([*lines, prompt]))
         lines = [
-            f"Goal · {goal.topic}",
+            f"Цель · {goal.topic}",
             *goal.draft.get("_intake_conflicts", []),
             goal.draft["target_outcome"],
-            f"Deadline: {goal.draft['due_on']}",
-            f"Study time: {goal.draft['weekly_minutes'] / 60:g} hours per week",
-            f"Time zone: {goal.draft.get('timezone', 'UTC')}",
-            "Use /rules for topic exclusions or course-only study, or /settings to edit.",
+            f"Дедлайн: {goal.draft['due_on']}",
+            f"Время на занятия: {goal.draft['weekly_minutes'] / 60:g} часов в неделю",
+            f"Часовой пояс: {goal.draft.get('timezone', 'UTC')}",
+            "Используйте /rules для исключений тем или режима «только курс», "
+            "или /settings для правок.",
         ]
         return Reply(
             text="\n".join(lines),
-            buttons=[Button(label="Confirm goal", action=f"confirm:{goal.id.hex}")],
+            buttons=[Button(label="Подтвердить цель", action=f"confirm:{goal.id.hex}")],
         )
 
     async def _answer_intake(self, goal: Goal, text: str, key: str) -> Reply:
@@ -345,19 +367,19 @@ class StudyApp:
     def _parse_setting(self, goal: Goal, field: str, value: str):
         value = value.strip()
         if not value:
-            raise ValueError("Enter a value to continue.")
+            raise ValueError("Введите значение, чтобы продолжить.")
         if field == "due_on":
             count, _, unit = value.partition(" ")
             if count.isdecimal() and unit in {"day", "days", "week", "weeks"}:
                 days = int(count) * (7 if unit.startswith("week") else 1)
                 if not 1 <= days <= 3650:
-                    raise ValueError("Choose a duration from one day to ten years.")
+                    raise ValueError("Выберите срок от одного дня до десяти лет.")
                 return (self._today(goal) + timedelta(days=days - 1)).isoformat()
             try:
                 return date.fromisoformat(value).isoformat()
             except ValueError as error:
                 raise ValueError(
-                    "Use a deadline like 2027-01-31 or a duration like 4 weeks."
+                    "Укажите дедлайн, например 2027-01-31, или срок, например 4 недели."
                 ) from error
         if field == "weekly_minutes":
             try:
@@ -366,11 +388,11 @@ class StudyApp:
                 )
             except (ValueError, OverflowError) as error:
                 raise ValueError(
-                    "Enter your weekly study time in hours, for example 6."
+                    "Укажите время на занятия в часах в неделю, например 6."
                 ) from error
             if not 1 <= minutes <= 7 * 24 * 60:
                 raise ValueError(
-                    "Choose a weekly budget between one minute and 168 hours."
+                    "Выберите недельный бюджет от одной минуты до 168 часов."
                 )
             return minutes
         if field == "timezone":
@@ -378,7 +400,7 @@ class StudyApp:
                 ZoneInfo(value)
             except (KeyError, ValueError) as error:
                 raise ValueError(
-                    "Use a time zone like Europe/Moscow or UTC."
+                    "Укажите часовой пояс, например Europe/Moscow или UTC."
                 ) from error
         if field == "prior_knowledge" or field == "required_topics":
             return [part.strip() for part in value.split(",") if part.strip()]
@@ -397,23 +419,27 @@ class StudyApp:
         if field == "reminders":
             if value not in {"on", "off"}:
                 return Reply(
-                    text="Use /settings reminders on or /settings reminders off."
+                    text="Используйте /settings reminders on или /settings reminders off."
                 )
             await self._save(
                 goal, lambda current: current.draft.update(_reminders=value == "on")
             )
-            return Reply(text=f"Reminders {value}.")
+            return Reply(
+                text=f"Напоминания {'включены' if value == 'on' else 'выключены'}."
+            )
         if field == "reminder":
             try:
                 reminder_time = datetime.strptime(value, "%H:%M").strftime("%H:%M")
             except ValueError:
                 return Reply(
-                    text="Use /settings reminder HH:MM in your goal's local time."
+                    text="Используйте /settings reminder ЧЧ:ММ в местном времени вашей цели."
                 )
             await self._save(
                 goal, lambda current: current.draft.update(_reminder_time=reminder_time)
             )
-            return Reply(text=f"Reminders will be sent at {reminder_time} local time.")
+            return Reply(
+                text=f"Напоминания будут отправляться в {reminder_time} по местному времени."
+            )
         if field not in QUESTIONS and field not in {
             "timezone",
             "prior_knowledge",
@@ -421,10 +447,10 @@ class StudyApp:
         }:
             return Reply(
                 text=(
-                    "/settings deadline YYYY-MM-DD\n/settings hours 6\n/settings timezone Europe/Moscow"
-                    "\n/settings outcome Describe the result\n/settings level Starting level"
-                    "\n/settings known Python, basic ML\n/settings topics Attention, embeddings"
-                    "\n/settings reminders on or off\n/settings reminder HH:MM"
+                    "/settings deadline ГГГГ-ММ-ДД\n/settings hours 6\n/settings timezone Europe/Moscow"
+                    "\n/settings outcome Опишите результат\n/settings level Стартовый уровень"
+                    "\n/settings known Python, базовый ML\n/settings topics Attention, embeddings"
+                    "\n/settings reminders on или off\n/settings reminder ЧЧ:ММ"
                 )
             )
         return await self._edit_settings(
@@ -436,7 +462,7 @@ class StudyApp:
             goal = await self._save(goal, lambda current: current.draft.update(changes))
             return self._intake_view(goal)
         if goal.status != "active":
-            return Reply(text="Use /goal to start a new goal.")
+            return Reply(text="Используйте /goal, чтобы начать новую цель.")
         settings = GoalSettings.model_validate(goal.settings.model_dump() | changes)
         goal = await self._save(
             goal, lambda current: setattr(current, "settings", settings)
@@ -461,11 +487,11 @@ class StudyApp:
         elif arg == "clear-exclusions":
             data["excluded_topics"] = []
         else:
-            names = ", ".join(item.label for item in current.excluded_topics) or "none"
+            names = ", ".join(item.label for item in current.excluded_topics) or "нет"
             return Reply(
                 text=(
-                    f"Sources: {current.source_mode}. Exclusions: {names}.\n"
-                    "/rules course-only or /rules mixed\n"
+                    f"Источники: {current.source_mode}. Исключения: {names}.\n"
+                    "/rules course-only или /rules mixed\n"
                     "/rules exclude HMM | HMMs, CRF | CRFs\n/rules clear-exclusions"
                 )
             )
@@ -480,7 +506,7 @@ class StudyApp:
                 else await self._plan(goal)
             )
         if goal.status != "draft":
-            return Reply(text="Use /goal to start a new goal.")
+            return Reply(text="Используйте /goal, чтобы начать новую цель.")
         if any(not goal.draft.get(field) for field in QUESTIONS):
             return self._intake_view(goal)
         fields = {
@@ -501,11 +527,11 @@ class StudyApp:
         self, learner_id: int, current: Goal | None, mode: str, key: str
     ) -> Reply:
         if mode not in {"nlp", "course"}:
-            return Reply(text="Use /demo nlp or /demo course.")
+            return Reply(text="Используйте /demo nlp или /demo course.")
         if current and current.status in {"draft", "active"}:
             if current.draft.get("_started_request") == key:
                 return await self._confirm(current)
-            return Reply(text="Use /archive before loading another goal.")
+            return Reply(text="Используйте /archive перед загрузкой другой цели.")
         topic = "NLP interview" if mode == "nlp" else "Introductory Probability Course"
         goal = await self.goals.create(learner_id, topic)
         if mode == "course":
@@ -573,10 +599,11 @@ class StudyApp:
         titles = [item.strip() for item in arg.split("|") if item.strip()]
         if not titles:
             return Reply(
-                text="Use /outline followed by section titles in order, separated by |."
+                text="Используйте /outline, указав после него названия разделов по порядку, "
+                "разделённые |."
             )
         if goal.status not in {"draft", "active"}:
-            return Reply(text="Use /goal to start a new goal.")
+            return Reply(text="Используйте /goal, чтобы начать новую цель.")
         outline = [
             CourseSection(key=f"section-{i}", title=title, chunk_ids=[])
             for i, title in enumerate(titles, 1)
@@ -621,7 +648,7 @@ class StudyApp:
             return (
                 self._intake_view(goal)
                 if goal.status == "draft"
-                else Reply(text="No active goal.")
+                else Reply(text="Нет активной цели.")
             )
         syllabus = (
             await self._syllabus(goal) if goal.settings.follow_course_order else []
@@ -632,7 +659,8 @@ class StudyApp:
                 outline = await self.generator.infer_outline(syllabus)
             if not outline:
                 return Reply(
-                    text="Send a syllabus with section headings or enter them with /outline Title | Title."
+                    text="Отправьте программу с заголовками разделов или введите их "
+                    "через /outline Название | Название."
                 )
             goal = await self._save(
                 goal, lambda current: setattr(current, "course_outline", outline)
@@ -675,7 +703,7 @@ class StudyApp:
         url: str | None = None,
     ) -> Reply:
         if goal.status not in {"draft", "active"}:
-            return Reply(text="Start a goal before adding materials.")
+            return Reply(text="Сначала создайте цель, затем добавляйте материалы.")
         caption = request.text.casefold().strip()
         syllabus = (
             caption.split(maxsplit=1)[0] in {"syllabus", "/syllabus"}
@@ -693,7 +721,7 @@ class StudyApp:
                 goal.learner_id, goal.id, request.resource_id
             )
             if resource is None:
-                return Reply(text="This resource is unavailable.")
+                return Reply(text="Этот ресурс недоступен.")
         elif url:
             resource = await self.library.register_url(
                 goal.learner_id, goal.id, url, course_material=course
@@ -710,8 +738,9 @@ class StudyApp:
         if resource.status != "ready":
             return Reply(
                 text=(
-                    f"Could not read {resource.title} ({resource.error_code or resource.status}). "
-                    "Send a text version or open /library to retry."
+                    f"Не удалось прочитать {resource.title} "
+                    f"({resource.error_code or resource.status}). "
+                    "Отправьте текстовую версию или откройте /library, чтобы повторить."
                 )
             )
         if syllabus:
@@ -730,7 +759,7 @@ class StudyApp:
         if goal.status == "active":
             if not self._valid_plan(goal):
                 plan_reply = await self._plan(goal)
-                plan_reply.text = f"Added {resource.title}.\n\n{plan_reply.text}"
+                plan_reply.text = f"Добавлено: {resource.title}.\n\n{plan_reply.text}"
                 return plan_reply
             for lesson in list(goal.roadmap.lessons):
                 if lesson.removed_at is None and (
@@ -739,7 +768,8 @@ class StudyApp:
                 ):
                     goal = await self._cover(goal, lesson.id, discover=False)
         return Reply(
-            text=f"Added {resource.title}. Use /library to see it or /next to resume."
+            text=f"Добавлено: {resource.title}. Используйте /library, чтобы посмотреть, "
+            "или /next, чтобы продолжить."
         )
 
     async def _prefetch(self, learner_id: int, request: StudyRequest) -> None:
@@ -819,15 +849,15 @@ class StudyApp:
         rows = await self.library.list_resources(goal.learner_id, goal.id)
         if not rows:
             return Reply(
-                text="Your library is empty. Send a PDF or /add followed by a URL."
+                text="Ваша библиотека пуста. Отправьте PDF или /add, указав ссылку."
             )
-        lines = ["Library"]
+        lines = ["Библиотека"]
         buttons = []
         for resource in rows[:20]:
             membership = (
-                " · course"
+                " · курс"
                 if resource.course_material
-                else (" · supplement" if resource.origin == "discovered" else "")
+                else (" · дополнение" if resource.origin == "discovered" else "")
             )
             status = f" · {resource.error_code}" if resource.error_code else ""
             lines.append(f"• {resource.title} ({resource.status}{membership}{status})")
@@ -838,7 +868,7 @@ class StudyApp:
             elif resource.status == "failed" and resource.retryable:
                 buttons.append(
                     Button(
-                        label=f"Retry {resource.title[:42]}",
+                        label=f"Повторить {resource.title[:42]}",
                         action=f"rr:{resource.id.hex}",
                     )
                 )
@@ -853,7 +883,7 @@ class StudyApp:
     def _roadmap_view(goal: Goal) -> Reply:
         if not goal.roadmap:
             return Reply(
-                text="Your roadmap is being prepared. Use /retry if planning failed."
+                text="Ваш план готовится. Используйте /retry, если планирование не удалось."
             )
         progress_by_lesson = {item.lesson_id: item for item in progress(goal).lessons}
         all_lessons = {
@@ -869,9 +899,11 @@ class StudyApp:
             ),
         )
         state = (
-            " (revision pending)" if goal.roadmap.goal_revision != goal.revision else ""
+            " (план обновляется)"
+            if goal.roadmap.goal_revision != goal.revision
+            else ""
         )
-        lines = [f"Roadmap · {goal.topic}{state}"]
+        lines = [f"План · {goal.topic}{state}"]
         buttons = []
         for lesson in lessons[:25]:
             item = progress_by_lesson.get(lesson.id)
@@ -884,17 +916,18 @@ class StudyApp:
                 if item
                 else []
             )
-            status = item.status if item else ""
-            if lesson.material_status == "needs_sources" and status == "pending":
-                status = "needs sources"
-            due = f" · due {lesson.due_on}" if lesson.due_on else ""
+            status = _STATUS_LABELS.get(item.status, item.status) if item else ""
+            if lesson.material_status == "needs_sources" and status == "ожидает":
+                status = "нужны источники"
+            due = f" · дедлайн {lesson.due_on}" if lesson.due_on else ""
             lines.append(f"• {lesson.title} · {status}{due}")
             if blockers:
-                lines.append("  Requires " + ", ".join(blockers))
+                lines.append("  Требуется: " + ", ".join(blockers))
             buttons.append(Button(label=lesson.title[:55], action=f"l:{lesson.id.hex}"))
         if len(lessons) > 25:
             lines.append(
-                f"Showing 25 of {len(lessons)} lessons. Use /next to follow the full schedule."
+                f"Показано 25 из {len(lessons)} уроков. Используйте /next, "
+                "чтобы следовать полному расписанию."
             )
         return Reply(text="\n".join(lines), buttons=buttons)
 
@@ -903,16 +936,16 @@ class StudyApp:
         action = data.next_action
         lesson = get_lesson(goal, action.lesson_id) if action.lesson_id else None
         next_step = (
-            f"{action.kind.replace('_', ' ')} {lesson.title}"
+            f"{_ACTION_LABELS.get(action.kind, action.kind)} {lesson.title}"
             if lesson
-            else action.kind.replace("_", " ")
+            else _ACTION_LABELS.get(action.kind, action.kind)
         )
         return Reply(
             text=(
-                f"Progress · {goal.topic}\n"
-                f"{data.completed_count}/{data.required_count} required lessons passed.\n"
-                f"Next: {next_step}.\n"
-                "Use /roadmap for lesson status or /next to continue."
+                f"Прогресс · {goal.topic}\n"
+                f"Пройдено {data.completed_count}/{data.required_count} обязательных уроков.\n"
+                f"Далее: {next_step}.\n"
+                "Используйте /roadmap для статусов уроков или /next, чтобы продолжить."
             )
         )
 
@@ -921,7 +954,7 @@ class StudyApp:
             return self._progress_view(goal)
         if not self._valid_plan(goal):
             return Reply(
-                text="The current goal needs a valid roadmap. Use /retry or /settings."
+                text="Для текущей цели нужен корректный план. Используйте /retry или /settings."
             )
         action = progress(goal).next_action
         if action.lesson_id is None:
@@ -935,7 +968,7 @@ class StudyApp:
     ) -> Reply:
         lesson = get_lesson(goal, lesson_id)
         if lesson is None or not self._valid_plan(goal):
-            return Reply(text="This lesson is no longer available. Open /roadmap.")
+            return Reply(text="Этот урок больше недоступен. Откройте /roadmap.")
         blockers = lesson_blockers(goal, lesson_id)
         item = next(
             (row for row in progress(goal).lessons if row.lesson_id == lesson_id), None
@@ -943,27 +976,28 @@ class StudyApp:
         if blockers and (item is None or item.status != "completed"):
             names = [get_lesson(goal, key).title for key in blockers]
             return Reply(
-                text=f"{lesson.title}\nPass these prerequisites first: {', '.join(names)}."
+                text=f"{lesson.title}\nСначала пройдите эти пререквизиты: {', '.join(names)}."
             )
         if refresh or lesson.material_status == "needs_sources":
             goal = await self._cover(goal, lesson_id)
             lesson = get_lesson(goal, lesson_id)
         if lesson.material_status != "ready":
             suggestion = (
-                "Add course material for this lesson."
+                "Добавьте материал курса для этого урока."
                 if self._scope(goal)["course_only"]
-                else "Add material or retry the resource search."
+                else "Добавьте материал или повторите поиск источников."
             )
             return Reply(
-                text=f"{lesson.title} needs sources. {suggestion}",
+                text=f"{lesson.title}: нужны источники. {suggestion}",
                 buttons=[]
                 if self._scope(goal)["course_only"]
-                else [Button(label="Retry search", action=f"s:{lesson_id.hex}")],
+                else [Button(label="Повторить поиск", action=f"s:{lesson_id.hex}")],
             )
         citations = await self._lesson_evidence(goal, lesson)
         if not citations:
             return Reply(
-                text="The lesson sources need to be refreshed under your current rules. Use /retry."
+                text="Источники урока нужно обновить с учётом ваших текущих правил. "
+                "Используйте /retry."
             )
 
         def start(current: Goal) -> None:
@@ -985,13 +1019,13 @@ class StudyApp:
             lesson.title,
             *lesson.objectives,
             "",
-            "Reading",
+            "Чтение",
             *self._citation_lines(citations),
         ]
         buttons = [
-            Button(label="Mark reading studied", action=f"m:{lesson_id.hex}"),
-            Button(label="Explain this lesson", action=f"e:{lesson_id.hex}"),
-            Button(label="Start checkpoint", action=f"q:{lesson_id.hex}"),
+            Button(label="Отметить чтение изученным", action=f"m:{lesson_id.hex}"),
+            Button(label="Объяснить этот урок", action=f"e:{lesson_id.hex}"),
+            Button(label="Начать контрольную", action=f"q:{lesson_id.hex}"),
         ] + self._source_buttons(citations)
         return Reply(text="\n".join(lines), buttons=buttons)
 
@@ -999,17 +1033,17 @@ class StudyApp:
         kind, _, raw_id = action.partition(":")
         if kind == "confirm":
             if raw_id and raw_id != goal.id.hex:
-                return Reply(text="This confirmation is for an earlier goal.")
+                return Reply(text="Это подтверждение относится к прежней цели.")
             return await self._confirm(goal)
         if kind == "next":
             if raw_id and raw_id != goal.id.hex:
-                return Reply(text="This button is for an earlier goal. Use /next.")
+                return Reply(text="Эта кнопка относится к прежней цели. Используйте /next.")
             return await self._next(goal)
         record_id, _, choice = raw_id.partition(":")
         try:
             entity_id = UUID(record_id)
         except ValueError:
-            return Reply(text="This button has expired. Open /roadmap or /library.")
+            return Reply(text="Эта кнопка устарела. Откройте /roadmap или /library.")
         if kind == "l":
             return await self._open_lesson(goal, entity_id)
         if kind == "s":
@@ -1019,7 +1053,7 @@ class StudyApp:
                 goal.learner_id, goal.id, entity_id
             )
             if resource is None or resource.status != "ready":
-                return Reply(text="This source is unavailable.")
+                return Reply(text="Этот источник недоступен.")
             if resource.canonical_url and not resource.object_key:
                 return Reply(text=f"{resource.title}\n{resource.canonical_url}")
             return Reply(
@@ -1039,7 +1073,7 @@ class StudyApp:
             evidence = await self._lesson_evidence(goal, lesson)
             if not evidence:
                 return Reply(
-                    text="This reading is unavailable. Use /next to refresh sources."
+                    text="Это чтение недоступно. Используйте /next, чтобы обновить источники."
                 )
             event = StudyEvent(
                 kind="material_studied",
@@ -1050,8 +1084,8 @@ class StudyApp:
             )
             await self._record_event(goal, key, event)
             return Reply(
-                text=f"Reading recorded for {lesson.title}.",
-                buttons=[Button(label="Take checkpoint", action=f"q:{entity_id.hex}")],
+                text=f"Чтение по теме «{lesson.title}» отмечено.",
+                buttons=[Button(label="Пройти контрольную", action=f"q:{entity_id.hex}")],
             )
         if kind == "recall":
             lesson = get_lesson(goal, entity_id)
@@ -1059,7 +1093,7 @@ class StudyApp:
                 return await self._tutor(
                     goal, f"Explain {lesson.title} again.", lesson=lesson
                 )
-        return Reply(text="This button has expired. Open /roadmap.")
+        return Reply(text="Эта кнопка устарела. Откройте /roadmap.")
 
     async def _lesson_evidence(self, goal: Goal, lesson: Lesson) -> list[Evidence]:
         return await self.library.evidence_by_ids(
@@ -1071,7 +1105,7 @@ class StudyApp:
         return [
             f"[{index}] {item.title}"
             + (
-                f", p. {item.locator.page}"
+                f", с. {item.locator.page}"
                 if item.locator.page
                 else f", {item.locator.heading}"
                 if item.locator.heading
@@ -1115,7 +1149,7 @@ class StudyApp:
             seen.add(item.resource_id)
             buttons.append(
                 Button(
-                    label=f"Source: {item.title[:45]}",
+                    label=f"Источник: {item.title[:45]}",
                     action=f"r:{item.resource_id.hex}",
                 )
             )
@@ -1128,7 +1162,7 @@ class StudyApp:
             evidence = await self._lesson_evidence(goal, lesson)
             if not evidence:
                 return Reply(
-                    text="Add eligible lesson sources before generating a checkpoint."
+                    text="Добавьте подходящие источники урока перед созданием контрольной работы."
                 )
             matching = [
                 attempt
@@ -1160,7 +1194,7 @@ class StudyApp:
             )
             checkpoint = current_checkpoint(goal, lesson_id)
         if checkpoint is None:
-            return Reply(text="Use /progress to see your completed checkpoint.")
+            return Reply(text="Используйте /progress, чтобы посмотреть пройденную контрольную работу.")
         pending = goal.draft.get("_quiz", {})
         if pending.get("checkpoint") != str(checkpoint.id):
             pending = {"checkpoint": str(checkpoint.id), "answers": []}
@@ -1181,7 +1215,7 @@ class StudyApp:
         )
         return Reply(
             text=(
-                f"Question {index + 1} of {len(checkpoint.questions)}\n"
+                f"Вопрос {index + 1} из {len(checkpoint.questions)}\n"
                 f"{question.prompt}\n\n{options}"
             ),
             buttons=[
@@ -1206,7 +1240,7 @@ class StudyApp:
             (item for item in goal.checkpoints if item.id == checkpoint_id), None
         )
         if pending.get("checkpoint") != str(checkpoint_id) or checkpoint is None:
-            return Reply(text="Use /next to open your current checkpoint.")
+            return Reply(text="Используйте /next, чтобы открыть текущую контрольную работу.")
         require_studyable(goal, checkpoint.lesson_id)
         index, _, selected = choice.partition(":")
         answers = pending["answers"].copy()
@@ -1259,14 +1293,15 @@ class StudyApp:
         )
         citations = {item.chunk_id: index for index, item in enumerate(evidence, 1)}
         lines = [
-            f"{'Passed' if attempt.passed else 'Review needed'} · {attempt.correct_count}/{len(checkpoint.questions)}"
+            f"{'Пройдено' if attempt.passed else 'Нужно повторить'} · "
+            f"{attempt.correct_count}/{len(checkpoint.questions)}"
         ]
         submitted = {answer.question_id: answer.choice_id for answer in attempt.answers}
         for index, question in enumerate(checkpoint.questions, 1):
             outcome = (
-                "Correct"
+                "Верно"
                 if submitted.get(question.id) == question.correct_choice_id
-                else "Incorrect"
+                else "Неверно"
             )
             links = " ".join(
                 f"[{citations[key]}]"
@@ -1275,18 +1310,18 @@ class StudyApp:
             )
             lines.append(f"{index}. {outcome}. {question.explanation} {links}".rstrip())
         lines.extend(["", *self._citation_lines(evidence)])
-        buttons = [Button(label="Continue", action=f"next:{goal.id.hex}")]
+        buttons = [Button(label="Продолжить", action=f"next:{goal.id.hex}")]
         if not attempt.passed:
             buttons.append(
-                Button(label="Retry checkpoint", action=f"q:{checkpoint.lesson_id.hex}")
+                Button(label="Повторить контрольную", action=f"q:{checkpoint.lesson_id.hex}")
             )
         if goal.status == "completed":
-            lines.append("All required lessons are complete.")
+            lines.append("Все обязательные уроки пройдены.")
         else:
             recommended = progress(goal).next_action.lesson_id
             next_lesson = get_lesson(goal, recommended) if recommended else None
             if next_lesson:
-                lines.append(f"Next: {next_lesson.title}.")
+                lines.append(f"Далее: {next_lesson.title}.")
         return Reply(
             text="\n".join(lines), buttons=buttons + self._source_buttons(evidence)
         )
@@ -1295,7 +1330,7 @@ class StudyApp:
         self, goal: Goal, message: str, *, lesson: Lesson | None = None
     ) -> Reply:
         if not goal.settings or goal.status not in {"active", "completed"}:
-            return Reply(text="Confirm a study goal first.")
+            return Reply(text="Сначала подтвердите учебную цель.")
         selected_id = self._selected_lesson(goal)
         lesson = lesson or (get_lesson(goal, selected_id) if selected_id else None)
         yesterday = self._today(goal) - timedelta(days=1)
@@ -1305,10 +1340,11 @@ class StudyApp:
         if not recalled and "yesterday" in message.casefold() and events:
             topic = events[-1]
             return Reply(
-                text=f"No recorded study yesterday. Your last topic was {topic['label']} on {topic['studied_on']}.",
+                text=f"Вчера не записано занятий. Ваша последняя тема — {topic['label']} "
+                f"({topic['studied_on']}).",
                 buttons=[
                     Button(
-                        label="Review this topic",
+                        label="Повторить эту тему",
                         action=f"recall:{topic['lesson_id'].hex}",
                     )
                 ],
@@ -1336,7 +1372,7 @@ class StudyApp:
                         )
                     )
             return Reply(
-                text=intent.clarification or "Which concept would you like to study?",
+                text=intent.clarification or "Какую тему вы хотите изучить?",
                 buttons=choices,
             )
         target = get_lesson(goal, intent.lesson_id) if intent.lesson_id else lesson
@@ -1347,7 +1383,7 @@ class StudyApp:
                 for item in progress(goal).lessons
             ):
                 return Reply(
-                    text=f"Start with {', '.join(get_lesson(goal, key).title for key in blockers)}."
+                    text=f"Начните с: {', '.join(get_lesson(goal, key).title for key in blockers)}."
                 )
         preferred = []
         if intent.kind == "recall":
@@ -1372,7 +1408,7 @@ class StudyApp:
         ]
         if not evidence:
             return Reply(
-                text="I need eligible sources for this question. Send a file or use /library."
+                text="Для этого вопроса нужны подходящие источники. Отправьте файл или используйте /library."
             )
         answer = await self.generator.answer(
             goal.settings, intent, message, evidence, recent_turns=recent
@@ -1380,7 +1416,7 @@ class StudyApp:
         if answer.kind != "answer" or not answer.blocks:
             return Reply(
                 text=answer.follow_up
-                or "Add a source that covers this concept and try again."
+                or "Добавьте источник по этой теме и попробуйте снова."
             )
         used_ids = list(
             dict.fromkeys(key for block in answer.blocks for key in block.chunk_ids)
@@ -1562,8 +1598,8 @@ class StudyApp:
                 return Reply(text="")
             title = goal.topic
         deadline = date.fromisoformat(request.due_on)
-        due = "Overdue" if deadline < self._today(goal) else "Due"
+        due = "Просрочено" if deadline < self._today(goal) else "Дедлайн"
         return Reply(
-            text=f"Study reminder · {title}\n{due} {deadline}.",
-            buttons=[Button(label="Continue", action=f"next:{goal.id.hex}")],
+            text=f"Напоминание об учёбе · {title}\n{due} {deadline}.",
+            buttons=[Button(label="Продолжить", action=f"next:{goal.id.hex}")],
         )

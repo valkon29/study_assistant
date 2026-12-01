@@ -20,7 +20,7 @@ from .quiz import QuizGenerator
 from .storage import Storage
 
 logger = logging.getLogger(__name__)
-GOAL_USAGE = "Use /goal YYYY-MM-DD <what you want to learn>."
+GOAL_USAGE = "Используйте /goal ГГГГ-ММ-ДД <что хотите изучить>."
 
 
 class QuizAnswer(CallbackData, prefix="quiz"):
@@ -41,7 +41,7 @@ def parse_goal(value: str) -> tuple[date, str]:
     if parts[0] != deadline.isoformat():
         raise ValueError(GOAL_USAGE)
     if deadline < datetime.now(UTC).date():
-        raise ValueError("Choose today or a future date in UTC.")
+        raise ValueError("Выберите сегодняшнюю или будущую дату в UTC.")
     return deadline, parts[1]
 
 
@@ -75,12 +75,15 @@ def make_router(
         if message.from_user is None:
             return
         user_id = message.from_user.id
-        id_message = f"Your Telegram user ID is {user_id}."
+        id_message = f"Ваш Telegram ID — {user_id}."
         if user_id not in allowed_user_ids:
-            await message.answer(f"{id_message}\nAsk the bot administrator to add you.")
+            await message.answer(
+                f"{id_message}\nПопросите администратора бота добавить вас."
+            )
             return
         await message.answer(
-            f"{GOAL_USAGE}\nUse /status to see progress or /next to resume.\n\n"
+            f"{GOAL_USAGE}\nИспользуйте /status, чтобы посмотреть прогресс, "
+            f"или /next, чтобы продолжить.\n\n"
             f"{id_message}"
         )
 
@@ -103,14 +106,14 @@ def make_router(
         except (AgentRunError, httpx.HTTPError, ValidationError) as exc:
             logger.warning("Quiz generation failed (%s)", type(exc).__name__)
             await message.answer(
-                "I couldn't prepare a quiz right now. Try /goal again."
+                "Сейчас не удалось подготовить тест. Попробуйте /goal ещё раз."
             )
             return
 
         session = await storage.create_session(message.chat.id, goal, deadline, quiz)
         if quizzes.agent is None:
             await message.answer(
-                "Goal saved. Here's a sample quiz to try the answer flow."
+                "Цель сохранена. Вот пробный тест, чтобы попробовать ответы."
             )
         await send_quiz(message, session)
 
@@ -121,13 +124,13 @@ def make_router(
             await message.answer(GOAL_USAGE)
             return
 
-        progress = "Awaiting your answer. Use /next to see the question."
+        progress = "Ожидаю ваш ответ. Используйте /next, чтобы увидеть вопрос."
         if session.selected_option is not None:
-            progress = "Quiz complete · " + (
-                "correct" if session.answered_correctly else "incorrect"
+            progress = "Тест завершён · " + (
+                "верно" if session.answered_correctly else "неверно"
             )
         await message.answer(
-            f"{session.goal}\nDue {session.deadline.isoformat()}\n\n{progress}"
+            f"{session.goal}\nДедлайн {session.deadline.isoformat()}\n\n{progress}"
         )
 
     @study.message(Command("next"))
@@ -137,7 +140,8 @@ def make_router(
             await message.answer(GOAL_USAGE)
         elif session.selected_option is not None:
             await message.answer(
-                "You've completed this quiz. Use /status to review your progress."
+                "Вы уже завершили этот тест. Используйте /status, "
+                "чтобы посмотреть прогресс."
             )
         else:
             await send_quiz(message, session)
@@ -145,7 +149,7 @@ def make_router(
     @study.callback_query(QuizAnswer.filter())
     async def answer(callback: CallbackQuery, callback_data: QuizAnswer) -> None:
         if not isinstance(callback.message, Message):
-            await callback.answer("Use /next to open the current quiz.")
+            await callback.answer("Используйте /next, чтобы открыть текущий тест.")
             return
 
         session = await storage.record_answer(
@@ -153,19 +157,19 @@ def make_router(
         )
         if session is None:
             await callback.answer(
-                "This answer is unavailable. Use /status to see progress."
+                "Этот ответ недоступен. Используйте /status, чтобы посмотреть прогресс."
             )
             return
 
-        await callback.answer("Answer saved")
+        await callback.answer("Ответ сохранён")
         quiz = session.quiz
         feedback = (
-            "Correct!"
+            "Верно!"
             if session.answered_correctly
-            else f"The correct answer is {quiz.options[quiz.correct_option]}."
+            else f"Правильный ответ: {quiz.options[quiz.correct_option]}."
         )
         if quiz.source_url:
-            feedback = f"{feedback}\n\n{quiz.explanation}\n\nSource: {quiz.source_url}"
+            feedback = f"{feedback}\n\n{quiz.explanation}\n\nИсточник: {quiz.source_url}"
         else:
             feedback = f"{feedback}\n\n{quiz.explanation}"
         await callback.message.answer(feedback)
