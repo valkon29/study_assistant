@@ -45,11 +45,17 @@ QUESTIONS = {
 }
 SETTINGS_FIELDS = frozenset(GoalSettings.model_fields)
 HELP = (
-    "/goal Topic starts guided intake. /demo nlp and /demo course load examples.\n"
-    "/roadmap, /library, /progress and /next show your study plan.\n"
-    "Send a file or /add URL to add material. Caption course files with 'course' or 'syllabus'.\n"
-    "/settings changes your deadline, weekly hours, time zone or reminder time.\n"
-    "/rules saves topic exclusions or a course-only rule. /ask sends a question."
+    "• /goal <topic> — start guided intake for a new goal.\n"
+    "• /demo nlp — load the bundled NLP example.\n"
+    "• /demo course — load the bundled course example.\n"
+    "• /roadmap — show your study plan.\n"
+    "• /library — browse your materials.\n"
+    "• /progress — show your progress.\n"
+    "• /next — continue to the next lesson.\n"
+    "• Send a file or /add <url> to add material.\n"
+    "• /settings — change deadline, weekly hours, time zone or reminder time.\n"
+    "• /rules — set topic exclusions or a course-only rule.\n"
+    "• /ask <question> — ask a question about your materials."
 )
 
 _CITATION_ID = re.compile(
@@ -114,19 +120,7 @@ class StudyApp:
             command = command.split("@", 1)[0].lower()
         goal = await self.goals.get(learner_id)
         if command in {"/start", "/help"}:
-            model = self.generator.model
-            if model is None:
-                return Reply(
-                    text=f"{HELP}\n\nBundled examples are available without AI credentials."
-                )
-            provider = (
-                model
-                if isinstance(model, str)
-                else f"{model.system}:{model.model_name}"
-            )
-            return Reply(
-                text=f"{HELP}\n\nModel: {provider}. Relevant excerpts may be sent to this provider."
-            )
+            return Reply(text=HELP)
         if command == "/demo":
             return await self._demo(learner_id, goal, arg, request_key)
         if command == "/goal":
