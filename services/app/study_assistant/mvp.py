@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
-from .generation import GenerationError, StudyGenerator
+from .generation import GenerationError, StudyGenerator, _parse_ru_date
 from .library import (
     BUNDLED_COURSE_NOTES,
     BUNDLED_COURSE_SYLLABUS,
@@ -409,7 +409,15 @@ class StudyApp:
         field = next((field for field in QUESTIONS if not goal.draft.get(field)), None)
         if field is None:
             return self._intake_view(goal)
-        value = self._parse_setting(goal, field, text)
+        try:
+            value = self._parse_setting(goal, field, text)
+        except ValueError:
+            if field != "due_on":
+                raise
+            suggested = await self._suggest(goal, text)
+            if "due_on" not in suggested:
+                raise
+            value = suggested["due_on"]
         goal = await self._save(
             goal,
             lambda current: current.draft.update(
@@ -424,17 +432,28 @@ class StudyApp:
             raise ValueError("Введите значение, чтобы продолжить.")
         if field == "due_on":
             count, _, unit = value.partition(" ")
-            if count.isdecimal() and unit in {"day", "days", "week", "weeks"}:
-                days = int(count) * (7 if unit.startswith("week") else 1)
+            unit_cf = unit.casefold()
+            if count.isdecimal() and (
+                unit_cf in {"day", "days", "week", "weeks"}
+                or unit_cf.startswith(("дн", "недел"))
+            ):
+                days = int(count) * (
+                    7 if unit_cf.startswith(("week", "недел")) else 1
+                )
                 if not 1 <= days <= 3650:
                     raise ValueError("Выберите срок от одного дня до десяти лет.")
                 return (self._today(goal) + timedelta(days=days - 1)).isoformat()
             try:
                 return date.fromisoformat(value).isoformat()
-            except ValueError as error:
-                raise ValueError(
-                    "Укажите дедлайн, например 2027-01-31, или срок, например 4 недели."
-                ) from error
+            except ValueError:
+                pass
+            parsed = _parse_ru_date(value, self._today(goal))
+            if parsed is not None:
+                return parsed.isoformat()
+            raise ValueError(
+                "Укажите дедлайн, например 2027-01-31 или 10 декабря 2026, "
+                "либо срок, например 4 недели."
+            )
         if field == "weekly_minutes":
             try:
                 minutes = round(
@@ -507,9 +526,16 @@ class StudyApp:
                     "\n/settings reminders on или off\n/settings reminder ЧЧ:ММ"
                 )
             )
-        return await self._edit_settings(
-            goal, {field: self._parse_setting(goal, field, value)}
-        )
+        try:
+            parsed = self._parse_setting(goal, field, value)
+        except ValueError:
+            if field != "due_on":
+                raise
+            suggested = await self._suggest(goal, value)
+            if "due_on" not in suggested:
+                raise
+            parsed = suggested["due_on"]
+        return await self._edit_settings(goal, {field: parsed})
 
     async def _edit_settings(self, goal: Goal, changes: dict) -> Reply:
         if not goal.settings:

@@ -294,17 +294,22 @@ class StudyGenerator:
             fields = {"topic": topic}
             if message:
                 deadline = re.search(r"\b\d{4}-\d{2}-\d{2}\b", message)
-                duration = re.search(r"\b(\d{1,3})\s+weeks?\b", message, re.IGNORECASE)
+                duration = re.search(
+                    r"\b(\d{1,3})\s+(weeks?|недел[яию]|недель)\b", message, re.IGNORECASE
+                )
                 weekly = re.search(
                     r"\b(\d{1,2})\s+hours?\s*(?:a|per|/)\s*week\b",
                     message,
                     re.IGNORECASE,
                 )
+                parsed_date = _parse_ru_date(message, local_today)
                 if deadline:
                     try:
                         fields["due_on"] = date.fromisoformat(deadline.group())
                     except ValueError:
                         pass
+                elif parsed_date:
+                    fields["due_on"] = parsed_date
                 elif duration and int(duration[1]):
                     fields["due_on"] = local_today + timedelta(weeks=int(duration[1]))
                 if weekly and int(weekly[1]):
@@ -863,6 +868,49 @@ _ALIASES = {
 
 def _normalize(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+_RU_MONTHS = {
+    "январ": 1,
+    "феврал": 2,
+    "март": 3,
+    "апрел": 4,
+    "ма": 5,
+    "июн": 6,
+    "июл": 7,
+    "август": 8,
+    "сентябр": 9,
+    "октябр": 10,
+    "ноябр": 11,
+    "декабр": 12,
+}
+_RU_DATE = re.compile(
+    r"\b(\d{1,2})[\s-]*(?:[а-яё]{0,3})\s+([а-яё]+?)(?:[ауыяе]|го|ого)?\b"
+    r"(?:\s+(\d{4})(?:\s*(?:год|г\.?))?)?",
+    re.IGNORECASE,
+)
+
+
+def _parse_ru_date(message: str, local_today: date) -> date | None:
+    for match in _RU_DATE.finditer(message):
+        day, month_word, year = match.groups()
+        month_key = month_word.casefold()
+        month = next(
+            (value for stem, value in _RU_MONTHS.items() if month_key.startswith(stem)),
+            None,
+        )
+        if month is None:
+            continue
+        try:
+            day_num = int(day)
+            year_num = int(year) if year else local_today.year
+            parsed = date(year_num, month, day_num)
+        except ValueError:
+            continue
+        if not year and parsed < local_today:
+            parsed = date(year_num + 1, month, day_num)
+        return parsed
+    return None
 
 
 def _matches_term(text: str, term: str) -> bool:

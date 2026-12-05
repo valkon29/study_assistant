@@ -1,7 +1,8 @@
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
-from study_assistant.generation import AppIntent, _demo_intent
+from study_assistant.generation import AppIntent, _demo_intent, _parse_ru_date
 from study_assistant.mvp import StudyApp
 from study_assistant.roadmap import (
     Answer,
@@ -114,3 +115,53 @@ def test_demo_intent_extracts_goal_argument():
     intent = _demo_intent("поставь цель выучить python", has_goal=False)
     assert intent.kind == "start_goal"
     assert intent.argument == "выучить python"
+
+
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ("10ое декабря 2026", date(2026, 12, 10)),
+        ("10 декабря 2026", date(2026, 12, 10)),
+        ("10-ое декабря 2026", date(2026, 12, 10)),
+        ("к 15 января", date(2027, 1, 15)),
+        ("подготовиться до 3 марта 2027 года", date(2027, 3, 3)),
+    ],
+)
+def test_parse_ru_date_recognizes_absolute_dates(message, expected):
+    assert _parse_ru_date(message, date(2026, 12, 5)) == expected
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "подготовиться к собеседованию на младшего разработчика C++",
+        "6 часов в неделю",
+        "хочу изучить python за 4 недели",
+    ],
+)
+def test_parse_ru_date_ignores_non_date_text(message):
+    assert _parse_ru_date(message, date(2026, 12, 5)) is None
+
+
+def test_parse_setting_accepts_russian_absolute_date():
+    app = StudyApp(
+        goals=None,
+        library=None,
+        generator=None,
+        clock=lambda: datetime(2026, 12, 5, tzinfo=UTC),
+    )
+    goal = _goal()
+
+    assert app._parse_setting(goal, "due_on", "10ое декабря 2026") == "2026-12-10"
+
+
+def test_parse_setting_accepts_russian_duration():
+    app = StudyApp(
+        goals=None,
+        library=None,
+        generator=None,
+        clock=lambda: datetime(2026, 12, 5, tzinfo=UTC),
+    )
+    goal = _goal()
+
+    assert app._parse_setting(goal, "due_on", "2 недели") == "2026-12-18"
