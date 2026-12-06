@@ -1,6 +1,7 @@
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
+from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -43,8 +44,8 @@ QUESTIONS = {
     "target_outcome": "Что вы должны уметь объяснять или делать к дедлайну?",
     "starting_level": "Что вы уже знаете по этой теме?",
     "due_on": "Когда у вас дедлайн? Укажите ГГГГ-ММ-ДД или срок, например 4 недели.",
-    "weekly_minutes": "Сколько часов в неделю вы можете заниматься?",
 }
+DEFAULT_WEEKLY_MINUTES = 360
 SETTINGS_FIELDS = frozenset(GoalSettings.model_fields)
 HELP = (
     "• /goal <тема> — начать постановку новой цели.\n"
@@ -58,7 +59,9 @@ HELP = (
     "• Отправьте файл или /add <ссылка>, чтобы добавить материал.\n"
     "• /settings — изменить дедлайн, часы в неделю, часовой пояс или время напоминания.\n"
     "• /rules — задать исключения тем или режим «только курс».\n"
-    "• /ask <вопрос> — задать вопрос по материалам."
+    "• /ask <вопрос> — задать вопрос по материалам.\n"
+    "Команды можно писать обычными словами: «поставь цель», «что дальше», "
+    "«покажи план», «проверь меня» и т.д."
 )
 
 _ACTION_LABELS = {
@@ -198,24 +201,15 @@ class StudyApp:
         if command == "/confirm":
             return await self._confirm(goal)
         if command == "/retry":
-            return (
-                await self._plan(goal)
-                if not self._valid_plan(goal)
-                else await self._next(goal, refresh=True)
-            )
+            return await self._retry(goal)
         if goal.status == "draft":
             if command.startswith("/"):
                 return self._intake_view(goal)
-            return await self._answer_intake(goal, text, request_key)
+            return await self._draft_text(learner_id, goal, text, request_key)
         if command == "/roadmap":
             return self._roadmap_view(goal)
         if command in {"/progress", "/status"}:
-            reply = self._progress_view(goal)
-            if self.reviews and goal.status in {"active", "completed"}:
-                review_status = await self.reviews.status(goal)
-                reply.text += "\n\n" + review_status.text
-                reply.buttons.extend(review_status.buttons)
-            return reply
+            return await self._progress_reply(goal)
         if command == "/review" and self.reviews:
             return await self.reviews.open(goal)
         if command == "/stoppractice" and self.reviews:
@@ -243,32 +237,44 @@ class StudyApp:
     async def _free_text(
         self, learner_id: int, goal: Goal | None, text: str, request_key: str
     ) -> Reply:
-        if goal is not None and goal.status in {"active", "completed"} and goal.draft.get(
-            "_quiz"
-        ):
-            return await self._tutor(goal, text)
-        try:
-            intent = await self.generator.classify_intent(
-                text,
-                has_goal=goal is not None,
-                goal_status=goal.status if goal else None,
+        mid_quiz = (
+            goal is not None
+            and goal.status in {"active", "completed"}
+            and bool(goal.draft.get("_quiz"))
+        )
+        intent = None
+        if not mid_quiz:
+            recent = (
+                self._history_turns(await self._eligible_tutor_history(goal))
+                if goal is not None
+                else []
             )
-        except GenerationError:
-            intent = None
+            try:
+                intent = await self.generator.classify_intent(
+                    text,
+                    has_goal=goal is not None,
+                    goal_status=goal.status if goal else None,
+                    recent_turns=recent,
+                )
+            except GenerationError:
+                intent = None
         if intent is not None:
             if intent.kind == "start_goal":
                 return await self._start_goal(
                     learner_id, goal, intent.argument or text, request_key
                 )
-            if intent.kind == "demo" and intent.argument in {"nlp", "course"}:
+            if intent.kind == "help":
+                return Reply(text=HELP)
+            if intent.kind == "demo":
                 return await self._demo(
-                    learner_id, goal, intent.argument, request_key
+                    learner_id, goal, intent.argument or "", request_key
                 )
-            if goal is None:
-                return Reply(
-                    text="Используйте /goal Тема, чтобы начать, "
-                    "или /demo nlp, чтобы попробовать пример."
-                )
+        if goal is None:
+            # Без цели любой содержательный текст начинает постановку цели,
+            # а intake уточняет тему и детали.
+            topic = (intent.argument if intent is not None else None) or text
+            return await self._start_goal(learner_id, None, topic, request_key)
+        if intent is not None:
             if intent.kind == "next":
                 return await self._next(goal)
             if intent.kind == "roadmap":
@@ -276,7 +282,9 @@ class StudyApp:
             if intent.kind == "library":
                 return await self._library_view(goal)
             if intent.kind == "progress":
-                return self._progress_view(goal)
+                return await self._progress_reply(goal)
+            if intent.kind == "review" and self.reviews:
+                return await self.reviews.open(goal)
             if intent.kind == "settings":
                 return await self._settings(goal, intent.argument or "")
             if intent.kind == "rules":
@@ -288,11 +296,69 @@ class StudyApp:
                 return Reply(text="Цель архивирована. Используйте /goal, чтобы начать заново.")
             if intent.kind == "confirm":
                 return await self._confirm(goal)
+            if intent.kind == "retry":
+                return await self._retry(goal)
+            if intent.kind == "quiz":
+                lesson_id = self._selected_lesson(goal)
+                return (
+                    await self._quiz(goal, lesson_id)
+                    if lesson_id
+                    else await self._next(goal)
+                )
+            if intent.kind == "outline":
+                return await self._set_outline(goal, intent.argument or "")
+            if intent.kind == "add":
+                return await self._implicit_add(goal, intent.argument)
             if intent.kind == "ask":
                 text = intent.argument or text
-        if goal is not None and goal.status in {"active", "completed"}:
+        if goal.status in {"active", "completed"}:
             return await self._tutor(goal, text)
         return Reply(text=HELP)
+
+    async def _draft_text(
+        self, learner_id: int, goal: Goal, text: str, request_key: str
+    ) -> Reply:
+        """Route free text during intake: implicit commands or an intake answer."""
+        try:
+            intent = await self.generator.classify_intent(
+                text, has_goal=True, goal_status=goal.status
+            )
+        except GenerationError:
+            intent = None
+        if intent is not None:
+            if intent.kind == "start_goal":
+                return await self._start_goal(
+                    learner_id, goal, intent.argument or text, request_key
+                )
+            if intent.kind == "help":
+                return Reply(text=HELP)
+            if intent.kind == "settings":
+                return await self._settings(goal, intent.argument or "")
+            if intent.kind == "rules":
+                return await self._rules(goal, intent.argument or "")
+            if intent.kind == "outline":
+                return await self._set_outline(goal, intent.argument or "")
+            if intent.kind == "confirm":
+                return await self._confirm(goal)
+            if intent.kind == "archive":
+                await self._save(
+                    goal, lambda current: setattr(current, "status", "archived")
+                )
+                return Reply(text="Цель архивирована. Используйте /goal, чтобы начать заново.")
+        return await self._answer_intake(goal, text, request_key)
+
+    async def _retry(self, goal: Goal) -> Reply:
+        return (
+            await self._plan(goal)
+            if not self._valid_plan(goal)
+            else await self._next(goal, refresh=True)
+        )
+
+    async def _implicit_add(self, goal: Goal, url: str | None) -> Reply:
+        url = (url or "").strip()
+        if not url.lower().startswith(("http://", "https://")):
+            return Reply(text="Используйте /add, указав после него публичную ссылку.")
+        return await self._upload(goal, StudyRequest(text="/add"), None, url=url)
 
     async def _save(self, goal: Goal, change: Callable[[Goal], None]) -> Goal:
         def update(current: Goal) -> None:
@@ -389,7 +455,9 @@ class StudyApp:
             *goal.draft.get("_intake_conflicts", []),
             goal.draft["target_outcome"],
             f"Дедлайн: {goal.draft['due_on']}",
-            f"Время на занятия: {goal.draft['weekly_minutes'] / 60:g} часов в неделю",
+            "Время на занятия: "
+            f"{goal.draft.get('weekly_minutes', DEFAULT_WEEKLY_MINUTES) / 60:g} часов в неделю "
+            "(можно изменить через /settings hours)",
             f"Часовой пояс: {goal.draft.get('timezone', 'UTC')}",
             "Используйте /rules для исключений тем или режима «только курс», "
             "или /settings для правок.",
@@ -516,12 +584,18 @@ class StudyApp:
         field, _, value = arg.partition(" ")
         field = {
             "deadline": "due_on",
+            "дедлайн": "due_on",
             "hours": "weekly_minutes",
+            "часы": "weekly_minutes",
             "level": "starting_level",
+            "уровень": "starting_level",
             "outcome": "target_outcome",
+            "результат": "target_outcome",
+            "пояс": "timezone",
             "known": "prior_knowledge",
             "topics": "required_topics",
         }.get(field, field)
+        value = re.sub(r"^(?:на|до|к|to)\s+", "", value, flags=re.IGNORECASE).strip()
         if field == "review_timezone":
             timezone = self._parse_setting(goal, "timezone", value)
             await self._save(
@@ -602,11 +676,15 @@ class StudyApp:
             else GoalRules.model_validate(goal.draft.get("rules", {}))
         )
         data = current.model_dump()
-        if arg in {"course-only", "mixed"}:
-            data["source_mode"] = arg.replace("-", "_")
-        elif arg.startswith("exclude "):
+        arg = arg.strip()
+        if arg in {"course-only", "только курс", "course only"}:
+            data["source_mode"] = "course_only"
+        elif arg == "mixed":
+            data["source_mode"] = "mixed"
+        elif arg.startswith(("exclude ", "исключи ", "убери тему ")):
             exclusions = data["excluded_topics"]
-            for spec in arg.removeprefix("exclude ").split(","):
+            spec = re.sub(r"^(?:exclude|исключи|убери тему)\s+", "", arg)
+            for spec in spec.split(","):
                 terms = [term.strip() for term in spec.split("|") if term.strip()]
                 if terms:
                     exclusions.append({"label": terms[0], "aliases": terms[1:]})
@@ -641,6 +719,7 @@ class StudyApp:
         fields.setdefault("topic", goal.topic)
         fields.setdefault("start_on", self._today(goal))
         fields.setdefault("timezone", "UTC")
+        fields.setdefault("weekly_minutes", DEFAULT_WEEKLY_MINUTES)
         settings = GoalSettings.model_validate(fields)
 
         def confirm(current: Goal) -> None:
@@ -690,7 +769,7 @@ class StudyApp:
                 if nlp
                 else "Basic arithmetic",
                 due_on=(self._today(current) + timedelta(days=27)).isoformat(),
-                weekly_minutes=360,
+                weekly_minutes=DEFAULT_WEEKLY_MINUTES,
                 follow_course_order=not nlp,
                 rules={
                     "source_mode": "mixed" if nlp else "course_only",
@@ -1057,6 +1136,14 @@ class StudyApp:
             )
         return Reply(text="\n".join(lines), buttons=buttons)
 
+    async def _progress_reply(self, goal: Goal) -> Reply:
+        reply = self._progress_view(goal)
+        if self.reviews and goal.status in {"active", "completed"}:
+            review_status = await self.reviews.status(goal)
+            reply.text += "\n\n" + review_status.text
+            reply.buttons.extend(review_status.buttons)
+        return reply
+
     def _progress_view(self, goal: Goal) -> Reply:
         data = progress(goal)
         action = data.next_action
@@ -1142,7 +1229,11 @@ class StudyApp:
 
         goal = await self._save(goal, start)
         explanation = await self._tutor(
-            goal, f"Объясни тему «{lesson.title}».", lesson=lesson
+            goal,
+            f"Объясни тему «{lesson.title}».",
+            lesson=lesson,
+            evidence=citations[:12],
+            mode="lesson",
         )
         header = "\n".join([lesson.title, *lesson.objectives, ""])
         buttons = [
@@ -1233,17 +1324,25 @@ class StudyApp:
 
     @staticmethod
     def _citation_lines(evidence: list[Evidence]) -> list[str]:
-        return [
-            f"[{index}] {item.title}"
-            + (
-                f", с. {item.locator.page}"
-                if item.locator.page
-                else f", {item.locator.heading}"
-                if item.locator.heading
-                else ""
+        lines = []
+        for index, item in enumerate(evidence, 1):
+            line = (
+                f"[{index}] {item.title}"
+                + (
+                    f", с. {item.locator.page}"
+                    if item.locator.page
+                    else f", {item.locator.heading}"
+                    if item.locator.heading
+                    else ""
+                )
             )
-            for index, item in enumerate(evidence, 1)
-        ]
+            url = item.url
+            if url and item.locator.anchor:
+                url = f"{url}#{item.locator.anchor}"
+            if url:
+                line = f"{line}\n{url}"
+            lines.append(line)
+        return lines
 
     @staticmethod
     def _render_citations(
@@ -1455,12 +1554,34 @@ class StudyApp:
             next_lesson = get_lesson(goal, recommended) if recommended else None
             if next_lesson:
                 lines.append(f"Далее: {next_lesson.title}.")
+        text = "\n".join(lines)
+        event = StudyEvent(
+            kind="chat_turn",
+            lesson_id=checkpoint.lesson_id,
+            message=(
+                "Контрольная: "
+                + " / ".join(
+                    question.prompt for question in checkpoint.questions
+                )[:400]
+            ),
+            reply=text[:1500],
+            occurred_at=self.clock(),
+        )
         return Reply(
-            text="\n".join(lines), buttons=buttons + self._source_buttons(evidence)
+            text=text,
+            buttons=buttons + self._source_buttons(evidence),
+            goal_id=goal.id,
+            activity=event.model_dump(mode="json"),
         )
 
     async def _tutor(
-        self, goal: Goal, message: str, *, lesson: Lesson | None = None
+        self,
+        goal: Goal,
+        message: str,
+        *,
+        lesson: Lesson | None = None,
+        evidence: list[Evidence] | None = None,
+        mode: Literal["question", "lesson"] = "question",
     ) -> Reply:
         if not goal.settings or goal.status not in {"active", "completed"}:
             return Reply(text="Сначала подтвердите учебную цель.")
@@ -1468,8 +1589,11 @@ class StudyApp:
         lesson = lesson or (get_lesson(goal, selected_id) if selected_id else None)
         yesterday = self._today(goal) - timedelta(days=1)
         events = self._recall_events(goal)
-        recent = await self._eligible_tutor_history(goal)
-        checkpoint_context = self._last_attempt_context(goal, lesson)
+        recent = self._history_turns(await self._eligible_tutor_history(goal))
+        checkpoint_context = [
+            *self._last_attempt_context(goal, lesson),
+            *self._pending_quiz_context(goal, lesson),
+        ]
         recalled = [event for event in events if event["studied_on"] == yesterday]
         if not recalled and "yesterday" in message.casefold() and events:
             topic = events[-1]
@@ -1533,14 +1657,29 @@ class StudyApp:
         preferred.extend(
             key for item in checkpoint_context for key in item["evidence_chunk_ids"]
         )
-        evidence = await self.library.retrieve(
-            goal.learner_id,
-            goal.id,
-            intent.retrieval_query or (target.title if target else message),
-            limit=8,
-            preferred_chunk_ids=list(dict.fromkeys(preferred)),
-            **self._scope(goal),
-        )
+        if evidence is None:
+            evidence = await self.library.retrieve(
+                goal.learner_id,
+                goal.id,
+                intent.retrieval_query or (target.title if target else message),
+                limit=8,
+                preferred_chunk_ids=list(dict.fromkeys(preferred)),
+                **self._scope(goal),
+            )
+            if not evidence and checkpoint_context:
+                # Questions about a checkpoint often mention no source terms;
+                # fall back to the chunks behind its questions.
+                context_ids = list(
+                    dict.fromkeys(
+                        key
+                        for item in checkpoint_context
+                        for key in item["evidence_chunk_ids"]
+                    )
+                )
+                if context_ids:
+                    evidence = await self.library.evidence_by_ids(
+                        goal.learner_id, goal.id, context_ids, **self._scope(goal)
+                    )
         evidence = [
             item for item in evidence if item.resource_id != goal.syllabus_resource_id
         ]
@@ -1555,6 +1694,8 @@ class StudyApp:
             evidence,
             recent_turns=recent,
             checkpoint_context=checkpoint_context,
+            mode=mode,
+            lesson=target if mode == "lesson" else None,
         )
         if answer.kind != "answer" or not answer.blocks:
             return Reply(
@@ -1596,10 +1737,33 @@ class StudyApp:
             markdown=True,
         )
 
+    @staticmethod
+    def _select_chat_history(events: Sequence[StudyEvent]) -> list[StudyEvent]:
+        return [
+            event for event in events if event.kind in {"tutor_turn", "chat_turn"}
+        ][-12:]
+
+    @staticmethod
+    def _history_turns(events: Sequence[StudyEvent]) -> list[dict]:
+        return [
+            {
+                "kind": event.kind,
+                "lesson_id": str(event.lesson_id) if event.lesson_id else None,
+                "message": event.message,
+                "reply": (event.reply or "")[:800],
+            }
+            for event in events
+        ]
+
     async def _eligible_tutor_history(self, goal: Goal) -> list[StudyEvent]:
-        records = [event for event in goal.events if event.kind == "tutor_turn"][-6:]
+        records = self._select_chat_history(goal.events)
         ids = list(
-            dict.fromkeys(chunk_id for event in records for chunk_id in event.chunk_ids)
+            dict.fromkeys(
+                chunk_id
+                for event in records
+                if event.kind == "tutor_turn"
+                for chunk_id in event.chunk_ids
+            )
         )
         allowed = {
             item.chunk_id
@@ -1610,12 +1774,53 @@ class StudyApp:
         return [
             event
             for event in records
-            if event.chunk_ids
-            and set(event.chunk_ids) <= allowed
+            if (
+                event.kind == "chat_turn"
+                or (event.chunk_ids and set(event.chunk_ids) <= allowed)
+            )
             and not self._is_excluded(
                 goal, f"{event.message or ''} {event.reply or ''}"
             )
         ]
+
+    def _pending_quiz_context(self, goal: Goal, lesson: Lesson | None) -> list[dict]:
+        """The checkpoint the learner is answering right now, without the key."""
+        if lesson is None or goal.status not in {"active", "completed"}:
+            return []
+        pending = goal.draft.get("_quiz", {})
+        checkpoint = next(
+            (
+                item
+                for item in goal.checkpoints
+                if str(item.id) == pending.get("checkpoint")
+                and item.lesson_id == lesson.id
+            ),
+            None,
+        )
+        if checkpoint is None:
+            return []
+        answers = {
+            str(item.get("question_id")): int(item.get("choice_id"))
+            for item in pending.get("answers", [])
+        }
+        context = []
+        for index, question in enumerate(checkpoint.questions, 1):
+            chosen_id = answers.get(str(question.id))
+            chosen = next(
+                (choice.text for choice in question.choices if choice.id == chosen_id),
+                None,
+            )
+            context.append(
+                {
+                    "index": index,
+                    "concept_key": question.concept_key,
+                    "prompt": question.prompt,
+                    "chosen_answer": chosen,
+                    "evidence_chunk_ids": question.evidence_chunk_ids,
+                    "pending": True,
+                }
+            )
+        return context
 
     def _last_attempt_context(
         self, goal: Goal, lesson: Lesson | None

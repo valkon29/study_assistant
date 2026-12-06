@@ -229,7 +229,7 @@ class CheckpointAttempt(Record):
 
 class StudyEvent(Record):
     id: UUID = Field(default_factory=uuid4)
-    kind: Literal["lesson_started", "material_studied", "tutor_turn"]
+    kind: Literal["lesson_started", "material_studied", "tutor_turn", "chat_turn"]
     lesson_id: UUID | None = None
     concept_keys: list[str] = Field(default_factory=list)
     chunk_ids: list[UUID] = Field(default_factory=list)

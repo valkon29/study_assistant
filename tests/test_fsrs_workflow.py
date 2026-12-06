@@ -91,7 +91,7 @@ async def test_review_through_worker_and_postgres(tmp_path):
             "другому вопросу"
             in (await run(action=button(question, "Не знаю"), actor=other)).text
         )
-        assert "нет карточек" in (await run("/review", actor=other)).text
+        assert "нет карточек" in (await run("хочу повторить карточки", actor=other)).text
         paused = await run(action=button(question, "Пауза"))
         assert "Место сохранено" in paused.text
         assert question.text == (await run("/review")).text
