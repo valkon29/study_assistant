@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from .review_types import ReviewAttempt, ReviewState
+
 REVIEW_MINUTES = 15
 
 
@@ -252,6 +254,8 @@ class Goal(Record):
     checkpoints: list[Checkpoint] = Field(default_factory=list)
     attempts: list[CheckpointAttempt] = Field(default_factory=list)
     events: list[StudyEvent] = Field(default_factory=list)
+    review: ReviewState = Field(default_factory=ReviewState)
+    review_attempts: list[ReviewAttempt] = Field(default_factory=list)
 
 
 class LessonProgress(Record):

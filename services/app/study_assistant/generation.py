@@ -17,6 +17,13 @@ from pydantic_ai.usage import UsageLimits
 from pydantic_core import to_jsonable_python
 
 from .library import Evidence
+from .review_types import (
+    AnswerFeedback,
+    CardDraft,
+    CardDrafts,
+    PracticeFeedback,
+    PracticeQuestion,
+)
 from .roadmap import (
     CheckpointDraft,
     CourseSection,
@@ -215,6 +222,34 @@ _INSTRUCTIONS = {
         "explanation, or discussing already delivered material or a checkpoint; set the argument "
         "to their question verbatim. Choose none only when the message fits no action, for "
         "example small talk."
+    ),
+    "review_cards": (
+        "Write up to three short free-recall cards from the studied lesson. Each tests "
+        "one supplied concept and cites one supplied chunk that supports the exact answer. "
+        "Give a grading criterion, a typical misconception, a hint that does not reveal "
+        "the answer, and two plausible incorrect alternatives. An optional variant tests "
+        "the same idea with similar difficulty and the same grading criterion. Omit unsupported "
+        "cards. Use the learner's language and honor the goal rules."
+    ),
+    "review_grade": (
+        "Assess only the learner's attempted recall against the grading criterion and source. "
+        "Accept equivalent wording. If ambiguous, ask one focused clarification without revealing "
+        "the answer. On error, describe the specific misconception and the correct idea. "
+        "Reply briefly in the language of the question."
+    ),
+    "practice_question": (
+        "Write one novel scenario that requires applying or connecting the supplied concepts. "
+        "Give a private grading criterion with the expected reasoning and cite supplied chunks. "
+        "Use the language of the learner's goal and honor its rules. If a previous prompt "
+        "is supplied, use a different scenario."
+    ),
+    "practice_grade": (
+        "Assess the reasoning against the supplied criterion and evidence. Give specific feedback "
+        "and a practical next step in the learner's language. List supplied concept keys only when "
+        "the answer shows a gap in that concept. If the concepts are correct but the link is missing, "
+        "identify the missing link and propose a new practice example. When the reasoning "
+        "is too ambiguous, provide one short clarification question without giving away the reasoning. "
+        "When a clarification answer is supplied, assess both answers and leave clarification null."
     ),
     "checkpoint": (
         "Write exactly three distinct multiple choice questions for the supplied lesson and "
@@ -701,6 +736,129 @@ class StudyGenerator:
             },
             TutorReply,
             validate,
+        )
+
+    async def review_cards(
+        self, lesson: Lesson, evidence: Sequence[Evidence], settings: GoalSettings
+    ) -> list[CardDraft]:
+        keys = {concept.key for concept in lesson.concepts}
+        chunks = {item.chunk_id for item in evidence}
+
+        def validate(output: CardDrafts) -> None:
+            seen = set()
+            for item in output.cards:
+                if (
+                    item.concept_key not in keys or item.concept_key in seen
+                    or item.chunk_id not in chunks
+                    or item.concept_key not in lesson.source_matches.get(item.chunk_id, [])
+                ):
+                    raise ValueError("Use only distinct supplied concepts and their eligible chunks.")
+                seen.add(item.concept_key)
+                if excluded_text(" ".join([
+                    item.question, item.variant or "", item.answer, item.criterion,
+                    item.hint, item.misconception, *item.alternatives,
+                ]), settings.rules):
+                    raise ValueError("Cards must honor the goal exclusions.")
+                if len({_normalize(part) for part in [item.answer, *item.alternatives]}) != len(item.alternatives) + 1:
+                    raise ValueError("Answer and alternatives must be distinct.")
+
+        if self.model is None:
+            cards = []
+            for item in evidence:
+                if "embeddings" in keys and "embeddings" in lesson.source_matches.get(item.chunk_id, []) and "Each vector uses a fixed number" in item.text:
+                    cards.append(CardDraft(
+                        concept_key="embeddings", chunk_id=item.chunk_id,
+                        question="Чем представлены слова и документы в модели с эмбеддингами?",
+                        variant="В каком виде модель хранит эмбеддинг документа?",
+                        answer="Числовыми векторами фиксированной размерности.",
+                        criterion="Достаточно указать, что эмбеддинг — вектор чисел.",
+                        misconception="Эмбеддинг хранит текст без преобразования.",
+                        hint="Подумайте, какие объекты можно сравнить по косинусу угла.",
+                        alternatives=["Строками исходного текста.", "Номерами строк в корпусе."],
+                    ))
+                    break
+                if "ranking-metrics" in keys and "ranking-metrics" in lesson.source_matches.get(item.chunk_id, []) and "Recall at k" in item.text:
+                    cards.append(CardDraft(
+                        concept_key="ranking-metrics", chunk_id=item.chunk_id,
+                        question="В корпусе пять релевантных документов. Среди первых десяти их два. Как посчитать Recall@10?",
+                        answer="2/5 = 0,4.",
+                        criterion="В числителе найденные релевантные документы, в знаменателе все релевантные документы.",
+                        misconception="Деление на десять даёт Precision@10.",
+                        hint="Какой набор документов образует знаменатель?",
+                        alternatives=["2/10 = 0,2.", "5/10 = 0,5."],
+                    ))
+                    break
+            if cards:
+                output = CardDrafts(cards=cards)
+                validate(output)
+                return output.cards
+        output = await self._run(
+            "review_cards", {"lesson": lesson, "evidence": evidence, "goal": settings},
+            CardDrafts, validate,
+        )
+        return output.cards
+
+    async def grade_review(
+        self, question: str, card: CardDraft, evidence: Evidence, answer: str
+    ) -> AnswerFeedback:
+        return await self._run(
+            "review_grade",
+            {
+                "question": question, "expected": card.answer, "criterion": card.criterion,
+                "misconception": card.misconception, "source": evidence.text, "answer": answer,
+            },
+            AnswerFeedback,
+        )
+
+    async def practice_question(
+        self, lesson: Lesson, evidence: Sequence[Evidence], settings: GoalSettings,
+        *, previous_prompt: str = "",
+    ) -> PracticeQuestion:
+        chunks = {item.chunk_id for item in evidence}
+        keys = {concept.key for concept in lesson.concepts}
+
+        def validate(question: PracticeQuestion) -> None:
+            if not set(question.chunk_ids) <= chunks or not set(question.concept_keys) <= keys:
+                raise ValueError("Use the supplied evidence and concept keys.")
+            if excluded_text(question.prompt + " " + question.criterion, settings.rules):
+                raise ValueError("The question must honor the goal exclusions.")
+            if previous_prompt and _normalize(question.prompt) == _normalize(previous_prompt):
+                raise ValueError("Use a new scenario instead of repeating the previous prompt.")
+
+        if self.model is None:
+            example = next((item for item in evidence if "numeric coordinates" in item.text), None)
+            if example and "embeddings" in keys:
+                prompts = [
+                    "Почему поиск по эмбеддингам может найти документ про щенков по запросу "
+                    "«уход за молодой собакой», даже если точных совпадений слов нет?",
+                    "Документ про местный городской транспорт появился по запросу «расписание автобусов». "
+                    "Как сходство векторов могло повлиять на его место в результатах?",
+                ]
+                question = PracticeQuestion(
+                    prompt=next(prompt for prompt in prompts if prompt != previous_prompt),
+                    criterion="Близкие по смыслу запрос и документы могут получить близкие векторы. "
+                    "Поиск сравнивает эти векторы, например по косинусному сходству.",
+                    chunk_ids=[example.chunk_id],
+                    concept_keys=["embeddings"],
+                )
+                validate(question)
+                return question
+        return await self._run(
+            "practice_question",
+            {"lesson": lesson, "evidence": evidence, "goal": settings, "previous_prompt": previous_prompt},
+            PracticeQuestion, validate,
+        )
+
+    async def grade_practice(
+        self, question: PracticeQuestion, evidence: Sequence[Evidence], answer: str,
+        *, clarification: str | None = None,
+    ) -> PracticeFeedback:
+        if self.model is None:
+            return PracticeFeedback(feedback=f"Сверьте своё объяснение с критериями.\n{question.criterion}")
+        return await self._run(
+            "practice_grade",
+            {"question": question, "evidence": evidence, "answer": answer, "clarification_answer": clarification},
+            PracticeFeedback,
         )
 
     async def checkpoint(

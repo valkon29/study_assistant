@@ -5,7 +5,7 @@ from uuid import UUID
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 
 class StudyRequest(BaseModel):
@@ -14,11 +14,12 @@ class StudyRequest(BaseModel):
     filename: str | None = None
     resource_id: UUID | None = None
     action: str | None = None
+    received_at: AwareDatetime | None = None
     goal_id: UUID | None = None
     lesson_id: UUID | None = None
     due_on: str | None = None
     roadmap_revision: int | None = None
-    kind: Literal["message", "reminder", "coverage"] = "message"
+    kind: Literal["message", "reminder", "review_reminder", "coverage"] = "message"
 
 
 class Button(BaseModel):

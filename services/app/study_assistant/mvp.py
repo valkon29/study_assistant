@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
+from .fsrs_client import ReviewScheduler
 from .generation import GenerationError, StudyGenerator, _parse_ru_date
 from .library import (
     BUNDLED_COURSE_NOTES,
@@ -15,6 +16,7 @@ from .library import (
     LibraryError,
 )
 from .mvp_jobs import Button, Reply, StudyRequest
+from .review_flow import ReviewFlow
 from .roadmap import (
     Answer,
     CourseSection,
@@ -51,6 +53,7 @@ HELP = (
     "• /roadmap — показать план обучения.\n"
     "• /library — посмотреть материалы.\n"
     "• /progress — показать прогресс.\n"
+    "• /review — повторить изученное.\n"
     "• /next — перейти к следующему уроку.\n"
     "• Отправьте файл или /add <ссылка>, чтобы добавить материал.\n"
     "• /settings — изменить дедлайн, часы в неделю, часовой пояс или время напоминания.\n"
@@ -89,12 +92,14 @@ class StudyApp:
         library: Library,
         generator: StudyGenerator,
         *,
+        review_scheduler: ReviewScheduler | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.goals = goals
         self.library = library
         self.generator = generator
         self.clock = clock
+        self.reviews = ReviewFlow(goals, library, generator, review_scheduler, clock) if review_scheduler else None
 
     async def handle(
         self,
@@ -128,6 +133,11 @@ class StudyApp:
         request_key: str,
         document: bytes | None,
     ) -> Reply:
+        if request.kind == "review_reminder":
+            goal = await self.goals.get(learner_id)
+            if goal and goal.id == request.goal_id and self.reviews and self.reviews.reminder_day(goal) == request.due_on:
+                return await self.reviews.reminder(goal)
+            return Reply(text="")
         if request.kind == "reminder":
             return await self._reminder(learner_id, request)
         if request.kind == "coverage":
@@ -153,7 +163,16 @@ class StudyApp:
                 text="Используйте /goal Тема, чтобы начать, "
                 "или /demo nlp, чтобы попробовать пример."
             )
+        if self.reviews and goal.status in {"active", "completed"}:
+            previous_review = next(
+                (attempt for attempt in goal.review_attempts if attempt.request_key == request_key),
+                None,
+            )
+            if previous_review:
+                return await self.reviews.feedback(goal, previous_review)
         if request.action:
+            if self.reviews and request.action.startswith(("rv:", "rve:", "rvo:", "rvd:", "rvs:", "rvn:", "rvp:")):
+                return await self.reviews.action(goal, request.action, request_key, received_at=request.received_at)
             return await self._action(goal, request.action, request_key)
         if command == "/archive":
             await self._save(
@@ -191,7 +210,16 @@ class StudyApp:
         if command == "/roadmap":
             return self._roadmap_view(goal)
         if command in {"/progress", "/status"}:
-            return self._progress_view(goal)
+            reply = self._progress_view(goal)
+            if self.reviews and goal.status in {"active", "completed"}:
+                review_status = await self.reviews.status(goal)
+                reply.text += "\n\n" + review_status.text
+                reply.buttons.extend(review_status.buttons)
+            return reply
+        if command == "/review" and self.reviews:
+            return await self.reviews.open(goal)
+        if command == "/stoppractice" and self.reviews:
+            return await self.reviews.leave_practice(goal)
         if command in {"/next", "/continue"}:
             return await self._next(goal)
         if command == "/quiz":
@@ -204,6 +232,11 @@ class StudyApp:
         if command == "/ask" and arg:
             return await self._tutor(goal, arg)
         if text and not command.startswith("/"):
+            if self.reviews and goal.status in {"active", "completed"} and (
+                (goal.review.session and goal.review.session.active and goal.review.session.queue)
+                or (goal.review.practice and goal.review.practice.result is None)
+            ):
+                return await self.reviews.answer(goal, text, request_key, received_at=request.received_at)
             return await self._free_text(goal.learner_id, goal, text, request_key)
         return Reply(text=HELP)
 
@@ -489,6 +522,19 @@ class StudyApp:
             "known": "prior_knowledge",
             "topics": "required_topics",
         }.get(field, field)
+        if field == "review_timezone":
+            timezone = self._parse_setting(goal, "timezone", value)
+            await self._save(
+                goal, lambda current: current.draft.update(_review_timezone=timezone)
+            )
+            return Reply(text=f"Часовой пояс повторений — {timezone}.")
+        if field == "review_reminders":
+            if value not in {"on", "off"}:
+                return Reply(text="Используйте /settings review_reminders on или off.")
+            await self._save(
+                goal, lambda current: current.draft.update(_review_reminders=value == "on")
+            )
+            return Reply(text=f"Напоминания о карточках {'включены' if value == 'on' else 'выключены'}.")
         if field == "reminders":
             if value not in {"on", "off"}:
                 return Reply(
@@ -523,7 +569,7 @@ class StudyApp:
                     "/settings deadline ГГГГ-ММ-ДД\n/settings hours 6\n/settings timezone Europe/Moscow"
                     "\n/settings outcome Опишите результат\n/settings level Стартовый уровень"
                     "\n/settings known Python, базовый ML\n/settings topics Attention, embeddings"
-                    "\n/settings reminders on или off\n/settings reminder ЧЧ:ММ"
+                    "\n/settings reminders on или off\n/settings review_reminders on или off\n/settings review_timezone Europe/Moscow\n/settings reminder ЧЧ:ММ"
                 )
             )
         try:
@@ -1167,7 +1213,10 @@ class StudyApp:
             await self._record_event(goal, key, event)
             return Reply(
                 text=f"Чтение по теме «{lesson.title}» отмечено.",
-                buttons=[Button(label="Пройти контрольную", action=f"q:{entity_id.hex}")],
+                buttons=[
+                    *([Button(label="Закрепить за 3 минуты", action=f"rve:{entity_id.hex}")] if self.reviews else []),
+                    Button(label="Пройти контрольную", action=f"q:{entity_id.hex}"),
+                ],
             )
         if kind == "recall":
             lesson = get_lesson(goal, entity_id)
@@ -1393,6 +1442,8 @@ class StudyApp:
             lines.append(f"{index}. {outcome}. {question.explanation} {links}".rstrip())
         lines.extend(["", *self._citation_lines(evidence)])
         buttons = [Button(label="Продолжить", action=f"next:{goal.id.hex}")]
+        if attempt.passed and self.reviews:
+            buttons.append(Button(label="Закрепить за 3 минуты", action=f"rve:{checkpoint.lesson_id.hex}"))
         if not attempt.passed:
             buttons.append(
                 Button(label="Повторить контрольную", action=f"q:{checkpoint.lesson_id.hex}")
