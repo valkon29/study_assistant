@@ -2,7 +2,14 @@ from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
-from study_assistant.generation import AppIntent, _demo_intent, _parse_ru_date
+from study_assistant.generation import (
+    AppIntent,
+    StudyGenerator,
+    TutorIntent,
+    _demo_intent,
+    _parse_ru_date,
+)
+from study_assistant.library import Evidence, Locator
 from study_assistant.mvp import StudyApp
 from study_assistant.roadmap import (
     Answer,
@@ -11,8 +18,10 @@ from study_assistant.roadmap import (
     Choice,
     Concept,
     Goal,
+    GoalSettings,
     Lesson,
     Question,
+    StudyEvent,
 )
 
 
@@ -115,6 +124,167 @@ def test_demo_intent_extracts_goal_argument():
     intent = _demo_intent("поставь цель выучить python", has_goal=False)
     assert intent.kind == "start_goal"
     assert intent.argument == "выучить python"
+
+
+def test_demo_intent_preserves_argument_case():
+    intent = _demo_intent("поставь цель выучить Python", has_goal=False)
+    assert intent.kind == "start_goal"
+    assert intent.argument == "выучить Python"
+
+
+@pytest.mark.parametrize(
+    "message, kind",
+    [
+        ("проверь меня", "quiz"),
+        ("пройти тест по векторам", "quiz"),
+        ("попробуй снова", "retry"),
+        ("перепланируй план", "retry"),
+        ("что ты умеешь", "help"),
+        ("как пользоваться ботом", "help"),
+        ("программа курса", "outline"),
+        ("добавь материал https://example.com/notes", "add"),
+        ("смени дедлайн на 2027-01-31", "settings"),
+        ("исключи HMM", "rules"),
+    ],
+)
+def test_demo_intent_recognizes_more_implicit_commands(message, kind):
+    intent = _demo_intent(message, has_goal=True)
+    assert intent.kind == kind
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "проверь меня",
+        "попробуй снова",
+        "смени дедлайн",
+        "добавь материал https://example.com/x",
+        "исключи HMM",
+        "программа курса",
+    ],
+)
+def test_demo_intent_ignores_all_goal_only_commands_without_a_goal(message):
+    intent = _demo_intent(message, has_goal=False)
+    assert intent.kind == "none"
+
+
+def test_demo_intent_builds_cli_arguments():
+    add = _demo_intent("добавь материал https://example.com/notes", has_goal=True)
+    assert add.kind == "add"
+    assert add.argument == "https://example.com/notes"
+    rules = _demo_intent("исключи HMM", has_goal=True)
+    assert rules.kind == "rules"
+    assert rules.argument == "exclude HMM"
+    settings = _demo_intent("дедлайн 2027-01-31", has_goal=True)
+    assert settings.kind == "settings"
+    assert settings.argument == "deadline 2027-01-31"
+    course_only = _demo_intent("только курс", has_goal=True)
+    assert course_only.kind == "rules"
+    assert course_only.argument == "course-only"
+
+
+def test_app_intent_supports_new_command_kinds():
+    for kind in ("retry", "quiz", "outline", "add", "help"):
+        assert AppIntent(kind=kind).kind == kind
+
+
+def _evidence(
+    url: str | None = None,
+    page: int | None = None,
+    heading: str | None = None,
+    anchor: str | None = None,
+) -> Evidence:
+    return Evidence(
+        chunk_id=uuid4(),
+        resource_id=uuid4(),
+        title="Vectors notes",
+        text="Vectors combine magnitude and direction.",
+        locator=Locator(page=page, heading=heading, anchor=anchor),
+        url=url,
+    )
+
+
+def test_citation_lines_include_url_and_anchor():
+    lines = StudyApp._citation_lines(
+        [_evidence(url="https://example.com/notes", anchor="sec-2", page=3)]
+    )
+    assert lines == ["[1] Vectors notes, с. 3\nhttps://example.com/notes#sec-2"]
+
+
+def test_citation_lines_without_url_keep_current_format():
+    lines = StudyApp._citation_lines([_evidence(page=3)])
+    assert lines == ["[1] Vectors notes, с. 3"]
+
+
+def test_select_chat_history_keeps_dialog_turns_and_caps_window():
+    events = [
+        StudyEvent(kind="lesson_started"),
+        StudyEvent(kind="chat_turn", message="вопрос", reply="ответ"),
+        *[StudyEvent(kind="tutor_turn", message="q", reply="a") for _ in range(12)],
+    ]
+    selected = StudyApp._select_chat_history(events)
+    assert len(selected) == 12
+    assert all(event.kind in {"tutor_turn", "chat_turn"} for event in selected)
+    assert selected[-1].kind == "chat_turn" or selected[-1].kind == "tutor_turn"
+
+
+def test_pending_quiz_context_reports_questions_without_answer_key():
+    lesson = _lesson()
+    question = Question(
+        concept_key="vectors",
+        prompt="What is a vector?",
+        choices=[Choice(id=1, text="A direction and magnitude"), Choice(id=2, text="A scalar")],
+        correct_choice_id=1,
+        explanation="Vectors have both magnitude and direction.",
+        evidence_chunk_ids=[uuid4()],
+    )
+    checkpoint = Checkpoint(lesson_id=lesson.id, goal_revision=0, questions=[question])
+    goal = _goal(status="active", checkpoints=[checkpoint])
+    goal.draft["_quiz"] = {
+        "checkpoint": str(checkpoint.id),
+        "answers": [{"question_id": str(question.id), "choice_id": 2}],
+    }
+
+    context = StudyApp._pending_quiz_context(None, goal, lesson)
+
+    assert len(context) == 1
+    entry = context[0]
+    assert entry["prompt"] == "What is a vector?"
+    assert entry["chosen_answer"] == "A scalar"
+    assert entry["pending"] is True
+    assert "correct" not in entry
+    assert "explanation" not in entry
+
+
+def test_pending_quiz_context_empty_without_matching_quiz():
+    lesson = _lesson()
+    goal = _goal(status="active")
+    assert StudyApp._pending_quiz_context(None, goal, lesson) == []
+
+
+async def test_demo_answer_lesson_mode_builds_block_per_chunk():
+    generator = StudyGenerator(model=None)
+    evidence = [_evidence(), _evidence()]
+    settings = GoalSettings(
+        topic="Linear algebra",
+        target_outcome="Explain vectors",
+        starting_level="beginner",
+        start_on=date(2026, 12, 1),
+        due_on=date(2026, 12, 31),
+        weekly_minutes=360,
+        timezone="UTC",
+    )
+    intent = TutorIntent(kind="lesson_question", concept_keys=["vectors"])
+
+    reply = await generator.answer(
+        settings, intent, "Объясни тему", evidence, mode="lesson"
+    )
+
+    assert reply.kind == "answer"
+    assert len(reply.blocks) == 2
+    assert reply.blocks[0].chunk_ids == [evidence[0].chunk_id]
+    assert reply.blocks[1].chunk_ids == [evidence[1].chunk_id]
+    assert reply.covered_concept_keys == ["vectors"]
 
 
 @pytest.mark.parametrize(

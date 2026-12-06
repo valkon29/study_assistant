@@ -146,6 +146,11 @@ class AppIntent(BaseModel):
         "rules",
         "archive",
         "confirm",
+        "retry",
+        "quiz",
+        "outline",
+        "add",
+        "help",
         "ask",
         "none",
     ]
@@ -161,7 +166,9 @@ _DATA_RULE = (
 _INSTRUCTIONS = {
     "intake": (
         "Extract editable study goal fields explicitly supplied in the conversation. "
-        "Ask focused questions for the missing outcome, deadline, time budget and starting level. "
+        "Ask focused questions for the missing outcome, deadline and starting level. "
+        "Only ask about the weekly time budget if the learner already brought it up; "
+        "otherwise leave weekly_minutes unset and let the default apply. "
         "Capture learner-confirmed excluded terms and whether they require course materials only. "
         "Use local_today to resolve a deadline stated as a duration. Never guess preferences."
     ),
@@ -193,14 +200,23 @@ _INSTRUCTIONS = {
         "For a question outside the confirmed study goal or an excluded topic, say it is out of "
         "scope. Only reference a supplied lesson ID or concept key, if known. The learner may also "
         "ask about their last checkpoint attempt (supplied as checkpoint_context), for example why "
-        "an answer was wrong; treat that as a lesson_question about the lesson it belongs to."
+        "an answer was wrong; treat that as a lesson_question about the lesson it belongs to. "
+        "checkpoint_context may also include the pending checkpoint questions the learner is "
+        "answering right now, marked with pending: true. recent_turns is the conversation so far; "
+        "use it to resolve short follow-ups (for example 'а подробнее', 'почему в тесте') to the "
+        "lesson or checkpoint they refer to."
     ),
     "answer": (
         "Explain the requested concept concisely for the learner's starting level. Answer only "
         "from the eligible evidence supplied for this question, plus the supplied checkpoint_context "
         "when the learner is asking about their last checkpoint attempt. Cite supporting chunk IDs in "
         "each factual answer block, including evidence_chunk_ids from checkpoint_context when you "
-        "use them. Report needs_sources when evidence is insufficient, and "
+        "use them. When mode is lesson, write a full teaching narrative instead of a concise "
+        "explanation: one block per lesson concept in the order of lesson.concepts, then a short "
+        "recap block; write for the learner's starting level and cite the chunk IDs that support "
+        "each block. recent_turns is the conversation so far; use it to resolve what the learner "
+        "refers to, but answer only from the eligible evidence and checkpoint_context. "
+        "Report needs_sources when evidence is insufficient, and "
         "report clarify when the question has multiple plausible meanings. Report only supplied "
         "concept keys you actually explained."
     ),
@@ -211,10 +227,16 @@ _INSTRUCTIONS = {
         "Choose next to continue studying, roadmap to see the lesson plan, library to see "
         "materials, progress to see status, settings to change deadline or hours, rules to set "
         "topic exclusions or course-only mode, archive to end the current goal, confirm to accept "
-        "a shown draft. Choose ask when they are asking a study question, requesting an "
-        "explanation, or discussing already delivered material or a checkpoint; set the argument "
-        "to their question verbatim. Choose none only when the message fits no action, for "
-        "example small talk."
+        "a shown draft, retry to rebuild the plan, quiz to take the current lesson checkpoint, "
+        "outline to replace the course outline, add to register a web source, help to see the "
+        "command list. For settings, rules, outline and add set the argument to the command form "
+        "the bot accepts, for example 'deadline 2027-01-31', 'exclude HMM | HMMs', "
+        "'Basics | Advanced' or the URL to add. Choose ask when they are asking a study question, "
+        "requesting an explanation, or discussing already delivered material or a checkpoint; set "
+        "the argument to their question verbatim. recent_turns is the conversation so far; use it "
+        "to classify short follow-ups as ask with the resolved question. When goal_status is draft "
+        "and the message answers a pending intake question (outcome, deadline, level), choose "
+        "none. Choose none only when the message fits no action, for example small talk."
     ),
     "checkpoint": (
         "Write exactly three distinct multiple choice questions for the supplied lesson and "
@@ -321,7 +343,6 @@ class StudyGenerator:
                     for field, prompt in (
                         ("target_outcome", "Что вы должны уметь делать к концу обучения?"),
                         ("due_on", "Когда вам нужно быть готовым?"),
-                        ("weekly_minutes", "Сколько часов в неделю вы можете заниматься?"),
                         (
                             "starting_level",
                             "Что вы уже знаете об этой теме?",
@@ -353,22 +374,45 @@ class StudyGenerator:
         )
 
     async def classify_intent(
-        self, message: str, *, has_goal: bool, goal_status: str | None
+        self,
+        message: str,
+        *,
+        has_goal: bool,
+        goal_status: str | None,
+        recent_turns: Sequence[StudyEvent | dict] = (),
     ) -> AppIntent:
         if self.model is None:
             return _demo_intent(message, has_goal=has_goal)
 
+        goal_only_kinds = {
+            "next",
+            "roadmap",
+            "library",
+            "progress",
+            "settings",
+            "rules",
+            "archive",
+            "confirm",
+            "retry",
+            "quiz",
+            "outline",
+            "add",
+        }
+
         def validate(output: AppIntent) -> None:
-            if output.kind in {"next", "roadmap", "library", "progress", "confirm"} and (
-                not has_goal
-            ):
+            if output.kind in goal_only_kinds and not has_goal:
                 raise ValueError(
-                    "Only start_goal, demo, ask or none apply before a goal exists."
+                    "Only start_goal, demo, ask, help or none apply before a goal exists."
                 )
 
         return await self._run(
             "app_intent",
-            {"message": message, "has_goal": has_goal, "goal_status": goal_status},
+            {
+                "message": message,
+                "has_goal": has_goal,
+                "goal_status": goal_status,
+                "recent_turns": recent_turns[-6:],
+            },
             AppIntent,
             validate,
         )
@@ -644,6 +688,8 @@ class StudyGenerator:
         *,
         recent_turns: Sequence[StudyEvent | dict] = (),
         checkpoint_context: Sequence[dict] = (),
+        mode: Literal["question", "lesson"] = "question",
+        lesson: Lesson | None = None,
     ) -> TutorReply:
         if intent.kind in {"clarify", "out_of_scope"}:
             return TutorReply(kind="clarify", follow_up=intent.clarification)
@@ -653,7 +699,7 @@ class StudyGenerator:
                 follow_up="Для этой темы нужен подходящий фрагмент. Добавьте конспект или материал.",
             )
         if self.model is None:
-            return _demo_answer(intent, evidence)
+            return _demo_answer(intent, evidence, mode=mode)
 
         def validate(output: TutorReply) -> None:
             evidence_keys = {item.chunk_id for item in evidence}
@@ -698,6 +744,8 @@ class StudyGenerator:
                 "evidence": evidence,
                 "recent_turns": recent_turns[-8:],
                 "checkpoint_context": checkpoint_context,
+                "mode": mode,
+                "lesson": lesson,
             },
             TutorReply,
             validate,
@@ -1077,6 +1125,7 @@ _INTENT_PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "новая цель",
             "хочу изучить",
             "хочу учить",
+            "хочу выучить",
             "начать цель",
         ),
     ),
@@ -1110,37 +1159,135 @@ _INTENT_PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     (
         "settings",
-        ("settings", "deadline", "настройки", "дедлайн"),
+        (
+            "settings",
+            "настройки",
+            "смени",
+            "измени",
+            "поменяй",
+            "дедлайн",
+            "deadline",
+        ),
     ),
     (
         "rules",
-        ("rules", "exclude", "course only", "правила", "исключи", "только курс"),
+        (
+            "rules",
+            "exclude",
+            "course only",
+            "правила",
+            "исключи",
+            "только курс",
+            "убери тему",
+        ),
     ),
     (
         "archive",
-        ("archive", "stop this goal", "архивируй", "заверши цель"),
+        ("archive", "stop this goal", "архивируй", "заверши цель", "останови цель"),
     ),
     (
         "confirm",
         ("confirm", "подтверди", "подтверждаю"),
     ),
+    (
+        "retry",
+        ("retry", "try again", "попробуй снова", "перепланируй"),
+    ),
+    (
+        "quiz",
+        (
+            "quiz",
+            "test me",
+            "контрольная",
+            "проверь меня",
+            "пройти тест",
+        ),
+    ),
+    (
+        "outline",
+        ("outline", "программа курса", "разделы курса"),
+    ),
+    (
+        "add",
+        (
+            "add source",
+            "добавь материал",
+            "добавь источник",
+            "добавь ссылку",
+        ),
+    ),
+    (
+        "help",
+        ("help", "помощь", "что ты умеешь", "как пользоваться"),
+    ),
 )
+
+_GOAL_ONLY_INTENTS = frozenset(
+    {
+        "next",
+        "roadmap",
+        "library",
+        "progress",
+        "settings",
+        "rules",
+        "archive",
+        "confirm",
+        "retry",
+        "quiz",
+        "outline",
+        "add",
+    }
+)
+
+# Words that connect an implicit command phrase to its argument and are not
+# part of the argument itself.
+_ARGUMENT_FILLERS = frozenset({"на", "это", "to", "для"})
+
+# Phrases that name the field or subcommand the bot expects in the argument:
+# the extracted argument is prefixed with the CLI form instead of the phrase.
+_ARGUMENT_PREFIXES = {
+    "дедлайн": "deadline",
+    "deadline": "deadline",
+    "исключи": "exclude",
+    "убери тему": "exclude",
+    "только курс": "course-only",
+    "course only": "course-only",
+}
+
+
+def _intent_pattern(phrase: str) -> re.Pattern[str]:
+    tokens = _normalize(phrase).split()
+    return re.compile(
+        r"\b" + r"\W+".join(re.escape(token) for token in tokens) + r"\b",
+        re.IGNORECASE,
+    )
+
+
+def _intent_argument(message: str, end: int) -> str | None:
+    argument = message[end:].strip(" \t:,-—")
+    words = argument.split(None, 1)
+    if words and words[0].casefold().strip(",.") in _ARGUMENT_FILLERS and words[1:]:
+        argument = words[1]
+    return argument[:300] or None
 
 
 def _demo_intent(message: str, *, has_goal: bool) -> AppIntent:
-    normalized = _normalize(message)
+    # URLs are blanked with same-length spaces so phrases like "example" do
+    # not match inside a link while argument offsets stay valid.
+    lowered = re.sub(
+        r"https?://\S+", lambda match: " " * len(match.group()), message.casefold()
+    )
     for kind, phrases in _INTENT_PHRASES:
-        if kind in {"next", "roadmap", "library", "progress", "confirm"} and not has_goal:
+        if kind in _GOAL_ONLY_INTENTS and not has_goal:
             continue
-        if any(_matches_term(normalized, phrase) for phrase in phrases):
-            argument = None
-            if kind == "start_goal":
-                for phrase in phrases:
-                    if _matches_term(normalized, phrase):
-                        _, _, rest = normalized.partition(_normalize(phrase))
-                        argument = rest.strip() or None
-                        break
-            return AppIntent(kind=kind, argument=argument)
+        for phrase in phrases:
+            match = _intent_pattern(phrase).search(lowered)
+            if match:
+                argument = _intent_argument(message, match.end())
+                prefix = _ARGUMENT_PREFIXES.get(phrase)
+                if prefix:
+                    argument = f"{prefix} {argument}".strip() if argument else prefix
+                return AppIntent(kind=kind, argument=argument)
     return AppIntent(kind="none")
 
 
@@ -1174,7 +1321,30 @@ def _find_recall(
     )
 
 
-def _demo_answer(intent: TutorIntent, evidence: Sequence[Evidence]) -> TutorReply:
+def _demo_answer(
+    intent: TutorIntent,
+    evidence: Sequence[Evidence],
+    *,
+    mode: Literal["question", "lesson"] = "question",
+) -> TutorReply:
+    if mode == "lesson":
+        blocks = [
+            AnswerBlock(
+                text=" ".join(item.text.split())[:1700] or item.title,
+                chunk_ids=[item.chunk_id],
+            )
+            for item in list(evidence)[:5]
+        ]
+        if not blocks:
+            return TutorReply(
+                kind="needs_sources",
+                follow_up="Для этой темы нужен подходящий фрагмент. Добавьте конспект или материал.",
+            )
+        return TutorReply(
+            kind="answer",
+            blocks=blocks,
+            covered_concept_keys=intent.concept_keys,
+        )
     query = intent.retrieval_query or ""
     candidates = [
         item
@@ -1196,6 +1366,25 @@ def _demo_answer(intent: TutorIntent, evidence: Sequence[Evidence]) -> TutorRepl
                 for key in intent.concept_keys
             )
         ]
+    if not candidates:
+        # Follow-up questions rarely repeat the source wording verbatim;
+        # fall back to chunks matching any significant word of the query.
+        terms = [term for term in _normalize(query).split() if len(term) >= 4]
+        candidates = [
+            item
+            for item in evidence
+            if any(
+                _matches_term(
+                    f"{item.title} {item.locator.heading or ''} {item.text}", term
+                )
+                for term in terms
+            )
+        ]
+    if not candidates and evidence:
+        # Demo retrieval already ranked the chunks by the query or took them
+        # from the checkpoint context, so answer with the best chunk instead
+        # of refusing when its wording does not echo the question.
+        candidates = list(evidence[:1])
     if not candidates:
         return TutorReply(
             kind="needs_sources",
