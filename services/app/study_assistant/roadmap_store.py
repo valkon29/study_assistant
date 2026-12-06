@@ -27,6 +27,7 @@ def _payload(goal: Goal) -> Jsonb:
             "checkpoints",
             "attempts",
             "events",
+            "review_attempts",
         },
     )
     if goal.roadmap is not None:
@@ -89,7 +90,7 @@ class GoalStore:
             row = await cursor.fetchone()
             return await self._load(conn, row) if row is not None else None
 
-    async def active_goals(self, learner_ids: Iterable[int]) -> list[Goal]:
+    async def active_goals(self, learner_ids: Iterable[int], *, include_completed: bool = False) -> list[Goal]:
         ids = list(learner_ids)
         if not ids:
             return []
@@ -99,10 +100,10 @@ class GoalStore:
             cursor = await conn.execute(
                 f"""
                 SELECT {_GOAL_COLUMNS} FROM mvp_goals
-                WHERE status = 'active' AND learner_id = ANY(%s)
+                WHERE status = ANY(%s) AND learner_id = ANY(%s)
                 ORDER BY id FOR SHARE
                 """,
-                (ids,),
+                (["active", "completed"] if include_completed else ["active"], ids),
             )
             return [await self._load(conn, row) for row in await cursor.fetchall()]
 
@@ -204,6 +205,11 @@ class GoalStore:
         ]
         data["attempts"] = [record["payload"] for record in await attempts.fetchall()]
         data["events"] = [record["payload"] for record in await events.fetchall()]
+        reviews = await conn.execute(
+            "SELECT payload FROM mvp_review_attempts WHERE goal_id = %s ORDER BY record_order",
+            (goal_id,),
+        )
+        data["review_attempts"] = [row["payload"] for row in await reviews.fetchall()]
         return Goal.model_validate(data)
 
     @staticmethod
@@ -307,6 +313,20 @@ class GoalStore:
                     attempt.request_key,
                     attempt.submitted_at,
                     Jsonb(attempt.model_dump(mode="json")),
+                ),
+            )
+        for review in _new_entries(previous.review_attempts, goal.review_attempts):
+            await conn.execute(
+                """
+                INSERT INTO mvp_review_attempts (id, goal_id, request_key, reviewed_at, payload)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (
+                    review.id,
+                    goal.id,
+                    review.request_key,
+                    review.reviewed_at,
+                    Jsonb(review.model_dump(mode="json")),
                 ),
             )
         for event in _new_entries(previous.events, goal.events):

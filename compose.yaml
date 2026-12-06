@@ -6,6 +6,7 @@ x-study-service: &study-service
     TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
     POSTGRES_HOST: db
+    FSRS_MCP_URL: ${FSRS_MCP_URL:-http://fsrs:3000/mcp}
     POSTGRES_DB: ${POSTGRES_DB:-study_assistant}
     POSTGRES_USER: ${POSTGRES_USER:-study_assistant}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -30,6 +31,17 @@ services:
   worker:
     <<: *study-service
     command: ["python", "-m", "study_assistant", "worker"]
+    networks: [default, review]
+
+  fsrs:
+    build: services/fsrs
+    networks: [review]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
 
   db:
     image: pgvector/pgvector:0.8.7-pg17-bookworm
@@ -49,3 +61,7 @@ services:
 volumes:
   postgres-data:
   study-blobs:
+
+networks:
+  review:
+    internal: true

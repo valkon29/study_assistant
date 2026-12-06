@@ -3,7 +3,7 @@ import asyncio
 import logging
 import os
 import re
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -27,6 +27,7 @@ from aiogram.types import (
 from psycopg import OperationalError
 from psycopg.conninfo import make_conninfo
 
+from .fsrs_client import ReviewScheduler
 from .generation import StudyGenerator
 from .library import Library, LocalBlobStore, TavilySearch
 from .mvp import StudyApp
@@ -95,6 +96,7 @@ def make_study_router(jobs: JobStore, allowed: frozenset[int]) -> Router:
             return
         payload = StudyRequest(
             text=(message.text or message.caption or "")[:4096],
+            received_at=message.date,
             file_id=message.document.file_id if message.document else None,
             filename=message.document.file_name if message.document else None,
         )
@@ -124,7 +126,7 @@ def make_study_router(jobs: JobStore, allowed: frozenset[int]) -> Router:
             callback.from_user.id,
             message.chat.id,
             f"c:{callback.id}",
-            StudyRequest(action=callback.data),
+            StudyRequest(action=callback.data, received_at=datetime.now(UTC)),
         )
         await callback.answer()
 
@@ -237,11 +239,19 @@ async def stage_reminders(
 ) -> None:
     if not allowed:
         return
-    for goal in await app.goals.active_goals(allowed):
-        if not goal.settings or not goal.draft.get("_reminders", True):
-            continue
+    for goal in await app.goals.active_goals(allowed, include_completed=True):
         chat = await jobs.private_chat(goal.learner_id)
         if chat is None:
+            continue
+        if app.reviews and (day := app.reviews.reminder_day(goal)):
+            current = await app.goals.get(goal.learner_id)
+            reminder = await app.reviews.reminder(goal) if current and current.id == goal.id else Reply(text="")
+            if reminder.text:
+                await jobs.enqueue(
+                    goal.learner_id, chat, f"review-reminder:{goal.id}:{day}",
+                    StudyRequest(kind="review_reminder", goal_id=goal.id, due_on=day),
+                )
+        if goal.status != "active" or not goal.settings or not goal.draft.get("_reminders", True):
             continue
         zone = ZoneInfo(goal.settings.timezone)
         now = app.clock().astimezone(zone)
@@ -334,7 +344,7 @@ async def process_job(
     try:
         if job.result is not None:
             reply = job.result
-            if job.request.kind == "reminder":
+            if job.request.kind in {"reminder", "review_reminder"}:
                 reply = await app.handle(job.learner_id, job.request, job.request_key)
             if job.chat_id is not None and bot and job.request.kind != "coverage":
                 await send_reply(bot, app, job, reply)
@@ -404,6 +414,7 @@ async def run_worker(token: str, allowed: frozenset[int], model) -> None:
             GoalStore(conninfo),
             Library(conninfo, blob_store, search=TavilySearch(search) if key else None),
             StudyGenerator(model),
+            review_scheduler=ReviewScheduler(os.getenv("FSRS_MCP_URL", "http://fsrs:3000/mcp")),
         )
         last_tick = 0.0
         loop = asyncio.get_running_loop()
@@ -442,7 +453,10 @@ async def run_cli(argv: list[str]) -> None:
     library = Library(
         conninfo, LocalBlobStore(Path(os.getenv("STUDY_BLOB_DIR", "./.study-blobs")))
     )
-    app = StudyApp(goals, library, StudyGenerator())
+    app = StudyApp(
+        goals, library, StudyGenerator(),
+        review_scheduler=ReviewScheduler(os.getenv("FSRS_MCP_URL", "http://fsrs:3000/mcp")),
+    )
     jobs = JobStore(conninfo)
     job_id = args.job
     if job_id is None:
