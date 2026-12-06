@@ -264,7 +264,7 @@ def test_pending_quiz_context_empty_without_matching_quiz():
 
 async def test_demo_answer_lesson_mode_builds_block_per_chunk():
     generator = StudyGenerator(model=None)
-    evidence = [_evidence(), _evidence()]
+    evidence = [_evidence() for _ in range(7)]
     settings = GoalSettings(
         topic="Linear algebra",
         target_outcome="Explain vectors",
@@ -281,9 +281,9 @@ async def test_demo_answer_lesson_mode_builds_block_per_chunk():
     )
 
     assert reply.kind == "answer"
-    assert len(reply.blocks) == 2
+    assert len(reply.blocks) == 7
     assert reply.blocks[0].chunk_ids == [evidence[0].chunk_id]
-    assert reply.blocks[1].chunk_ids == [evidence[1].chunk_id]
+    assert reply.blocks[6].chunk_ids == [evidence[6].chunk_id]
     assert reply.covered_concept_keys == ["vectors"]
 
 

@@ -1232,7 +1232,7 @@ class StudyApp:
             goal,
             f"Объясни тему «{lesson.title}».",
             lesson=lesson,
-            evidence=citations[:12],
+            evidence=citations[:16],
             mode="lesson",
         )
         header = "\n".join([lesson.title, *lesson.objectives, ""])

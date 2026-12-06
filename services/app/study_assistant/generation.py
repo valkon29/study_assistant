@@ -126,7 +126,7 @@ class TutorIntent(BaseModel):
 class AnswerBlock(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, max_length=1800)
+    text: str = Field(min_length=1, max_length=2000)
     chunk_ids: list[UUID] = Field(min_length=1, max_length=8)
 
 
@@ -134,7 +134,7 @@ class TutorReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["answer", "needs_sources", "clarify"]
-    blocks: list[AnswerBlock] = Field(default_factory=list, max_length=5)
+    blocks: list[AnswerBlock] = Field(default_factory=list, max_length=9)
     covered_concept_keys: list[str] = Field(default_factory=list)
     follow_up: str | None = Field(default=None, max_length=1000)
 
@@ -220,9 +220,14 @@ _INSTRUCTIONS = {
         "when the learner is asking about their last checkpoint attempt. Cite supporting chunk IDs in "
         "each factual answer block, including evidence_chunk_ids from checkpoint_context when you "
         "use them. When mode is lesson, write a full teaching narrative instead of a concise "
-        "explanation: one block per lesson concept in the order of lesson.concepts, then a short "
-        "recap block; write for the learner's starting level and cite the chunk IDs that support "
-        "each block. recent_turns is the conversation so far; use it to resolve what the learner "
+        "explanation: open with a one-paragraph overview of the topic, then one block per "
+        "lesson concept in the order of lesson.concepts, then extra blocks for worked "
+        "examples, comparisons and nuances that connect the concepts, and a short recap "
+        "block at the end. For every concept explain the core idea, add a concrete "
+        "example, and mention an edge case or a common misconception when the evidence "
+        "supports it. Use as many blocks as the evidence allows up to the schema limit; "
+        "do not stop at one block per concept. Write for the learner's starting level and "
+        "cite the chunk IDs that support each block. recent_turns is the conversation so far; use it to resolve what the learner "
         "refers to, but answer only from the eligible evidence and checkpoint_context. "
         "Report needs_sources when evidence is insufficient, and "
         "report clarify when the question has multiple plausible meanings. Report only supplied "
@@ -304,7 +309,8 @@ class StudyGenerator:
         for _ in range(2):
             try:
                 async with (
-                    asyncio.timeout(25),
+                    # Long lesson narratives need more than a short Q&A reply.
+                    asyncio.timeout(60),
                     Agent(
                         self.model,
                         name=f"study_{task}",
@@ -1499,7 +1505,7 @@ def _demo_answer(
                 text=" ".join(item.text.split())[:1700] or item.title,
                 chunk_ids=[item.chunk_id],
             )
-            for item in list(evidence)[:5]
+            for item in list(evidence)[:9]
         ]
         if not blocks:
             return TutorReply(
