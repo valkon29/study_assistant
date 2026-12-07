@@ -1349,22 +1349,36 @@ class StudyApp:
         )
 
     @staticmethod
+    def _source_numbers(evidence: list[Evidence]) -> dict[UUID, int]:
+        """Number sources, not chunks: passages of one page share a number."""
+        by_resource: dict[UUID, int] = {}
+        return {
+            item.chunk_id: by_resource.setdefault(item.resource_id, len(by_resource) + 1)
+            for item in evidence
+        }
+
+    @staticmethod
     def _citation_lines(evidence: list[Evidence]) -> list[str]:
+        groups: dict[UUID, list[Evidence]] = {}
+        for item in evidence:
+            groups.setdefault(item.resource_id, []).append(item)
         lines = []
-        for index, item in enumerate(evidence, 1):
-            line = (
-                f"{index}. {item.title}"
-                + (
-                    f", с. {item.locator.page}"
-                    if item.locator.page
-                    else f", {item.locator.heading}"
-                    if item.locator.heading
-                    else ""
+        for index, items in enumerate(groups.values(), 1):
+            first = items[0]
+            pages = list(dict.fromkeys(i.locator.page for i in items if i.locator.page))
+            headings = list(
+                dict.fromkeys(
+                    i.locator.heading
+                    for i in items
+                    if i.locator.heading and not i.locator.page
                 )
             )
-            url = item.url
-            if url and item.locator.anchor:
-                url = f"{url}#{item.locator.anchor}"
+            places = ([f"с. {', '.join(map(str, pages))}"] if pages else []) + headings
+            line = f"{index}. {first.title}" + (f", {'; '.join(places)}" if places else "")
+            url = first.url
+            anchors = {i.locator.anchor for i in items}
+            if url and first.locator.anchor and len(anchors) == 1:
+                url = f"{url}#{first.locator.anchor}"
             if url:
                 line = f"{line} — {url}"
             lines.append(line)
@@ -1385,7 +1399,7 @@ class StudyApp:
 
         def rewrite(match: re.Match[str]) -> str:
             ids = [UUID(token) for token in _CITATION_ID.findall(match.group(1))]
-            numbers = [citations[key] for key in ids if key in citations]
+            numbers = list(dict.fromkeys(citations[key] for key in ids if key in citations))
             cited.update(key for key in ids if key in citations)
             return (
                 f"[{', '.join(str(number) for number in numbers)}]"
@@ -1547,7 +1561,7 @@ class StudyApp:
             ),
             **self._scope(goal),
         )
-        citations = {item.chunk_id: index for index, item in enumerate(evidence, 1)}
+        citations = self._source_numbers(evidence)
         lines = [
             f"{'Пройдено' if attempt.passed else 'Нужно повторить'} · "
             f"{attempt.correct_count}/{len(checkpoint.questions)}"
@@ -1560,9 +1574,12 @@ class StudyApp:
                 else "Неверно"
             )
             links = " ".join(
-                f"[{citations[key]}]"
-                for key in question.evidence_chunk_ids
-                if key in citations
+                f"[{number}]"
+                for number in dict.fromkeys(
+                    citations[key]
+                    for key in question.evidence_chunk_ids
+                    if key in citations
+                )
             )
             lines.append(f"{index}. {outcome}. {question.explanation} {links}".rstrip())
         lines.extend(["", *self._citation_lines(evidence)])
@@ -1733,15 +1750,18 @@ class StudyApp:
         )
         lookup = {item.chunk_id: item for item in evidence}
         used = [lookup[key] for key in used_ids if key in lookup]
-        citations = {item.chunk_id: index for index, item in enumerate(used, 1)}
+        citations = self._source_numbers(used)
         blocks = []
         for block in answer.blocks:
             text, cited = self._render_citations(block.text, citations)
-            remaining = [
-                key for key in block.chunk_ids if key in citations and key not in cited
-            ]
+            shown = {citations[key] for key in cited}
+            remaining = dict.fromkeys(
+                citations[key]
+                for key in block.chunk_ids
+                if key in citations and citations[key] not in shown
+            )
             if remaining:
-                text += " " + " ".join(f"[{citations[key]}]" for key in remaining)
+                text += " " + " ".join(f"[{number}]" for number in remaining)
             blocks.append(text)
         text = "\n\n".join(
             blocks + (["\n".join(self._citation_lines(used))] if used else [])

@@ -366,3 +366,29 @@ def test_web_page_without_article_text_is_rejected():
 
     article = f"<html><body><h1>Args</h1><p>{'Функция принимает *args и **kwargs. ' * 20}</p></body></html>"
     assert _extract(article.encode(), "web", "text/html; charset=utf-8")
+
+
+def test_citation_lines_group_passages_of_one_source():
+    page = uuid4()
+
+    def section(heading: str, resource=page) -> Evidence:
+        return Evidence(
+            chunk_id=uuid4(),
+            resource_id=resource,
+            title="Включения в Python",
+            text="Включения создают коллекции.",
+            locator=Locator(heading=heading, anchor=heading.casefold()),
+            url="https://example.com/posts/282",
+        )
+
+    evidence = [section("Списковые"), section("Словарные"), _evidence(page=3), section("Вложенные")]
+    assert StudyApp._citation_lines(evidence) == [
+        "1. Включения в Python, Списковые; Словарные; Вложенные — https://example.com/posts/282",
+        "2. Vectors notes, с. 3",
+    ]
+    numbers = StudyApp._source_numbers(evidence)
+    assert [numbers[item.chunk_id] for item in evidence] == [1, 1, 2, 1]
+    text, _ = StudyApp._render_citations(
+        f"Вывод [{evidence[0].chunk_id}, {evidence[1].chunk_id}]", numbers
+    )
+    assert text == "Вывод [1]"
