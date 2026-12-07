@@ -1276,10 +1276,7 @@ class StudyApp:
                 text="Рассказ по теме сейчас не получилось подготовить: модель перегружена. "
                 "Изучите материалы урока или откройте урок ещё раз чуть позже.\n\n"
                 + "\n".join(self._citation_lines(citations[:16])),
-                buttons=[
-                    Button(label="Повторить рассказ", action=f"l:{lesson_id.hex}"),
-                    *self._source_buttons(citations[:16]),
-                ],
+                buttons=[Button(label="Повторить рассказ", action=f"l:{lesson_id.hex}")],
                 markdown=True,
             )
         # Markdown structure renders as a real article in rich messages:
@@ -1291,10 +1288,16 @@ class StudyApp:
                 "",
             ]
         )
+        # The source list in the text already links every source; buttons for
+        # each source only crowd the lesson.
         buttons = [
             Button(label="Отметить чтение изученным", action=f"m:{lesson_id.hex}"),
             Button(label="Начать контрольную", action=f"q:{lesson_id.hex}"),
-        ] + explanation.buttons
+        ] + [
+            button
+            for button in explanation.buttons
+            if not button.action.startswith("r:")
+        ]
         return Reply(
             text=header + "\n" + explanation.text,
             buttons=buttons,

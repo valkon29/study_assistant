@@ -532,7 +532,7 @@ async def test_lesson_opens_with_sources_when_the_model_is_overloaded(monkeypatc
     assert "модель перегружена" in reply.text
     assert "1. Vectors notes — https://example.com/notes" in reply.text
     labels = [button.label for button in reply.buttons]
-    assert labels[:3] == ["Отметить чтение изученным", "Начать контрольную", "Повторить рассказ"]
+    assert labels == ["Отметить чтение изученным", "Начать контрольную", "Повторить рассказ"]
 
 
 async def test_generation_switches_to_the_fallback_model_on_demand_spikes(monkeypatch):
@@ -571,3 +571,44 @@ def test_fallback_model_is_optional(monkeypatch):
     assert configured_model("LLM_FALLBACK_MODEL") is None
     monkeypatch.setenv("LLM_FALLBACK_MODEL", "google:gemini-3.6-flash")
     assert configured_model("LLM_FALLBACK_MODEL").model_name == "gemini-3.6-flash"
+
+
+
+async def test_lesson_article_has_no_source_buttons(monkeypatch):
+    from types import SimpleNamespace
+
+    from study_assistant import mvp
+    from study_assistant.mvp_jobs import Button, Reply
+
+    lesson = _lesson(material_status="ready")
+    evidence = _evidence(url="https://example.com/notes")
+    app = StudyApp(goals=None, library=None, generator=None)
+
+    async def lesson_evidence(goal, lesson):
+        return [evidence]
+
+    async def save(goal, change):
+        return goal
+
+    async def tutor(*args, **kwargs):
+        return Reply(
+            text="Статья\n\n1. Vectors notes — https://example.com/notes",
+            buttons=[Button(label="Источник: Vectors notes", action=f"r:{evidence.resource_id.hex}")],
+            markdown=True,
+        )
+
+    monkeypatch.setattr(mvp, "get_lesson", lambda goal, lesson_id: lesson)
+    monkeypatch.setattr(mvp, "lesson_blockers", lambda goal, lesson_id: [])
+    monkeypatch.setattr(mvp, "progress", lambda goal: SimpleNamespace(lessons=[]))
+    monkeypatch.setattr(app, "_valid_plan", lambda goal: True)
+    monkeypatch.setattr(app, "_lesson_evidence", lesson_evidence)
+    monkeypatch.setattr(app, "_save", save)
+    monkeypatch.setattr(app, "_tutor", tutor)
+
+    reply = await app._open_lesson(_goal(), lesson.id)
+
+    assert [button.label for button in reply.buttons] == [
+        "Отметить чтение изученным",
+        "Начать контрольную",
+    ]
+    assert "https://example.com/notes" in reply.text
