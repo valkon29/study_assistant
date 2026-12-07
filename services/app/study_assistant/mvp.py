@@ -634,6 +634,7 @@ class StudyApp:
                 text=f"Напоминания будут отправляться в {reminder_time} по местному времени."
             )
         if field not in QUESTIONS and field not in {
+            "weekly_minutes",
             "timezone",
             "prior_knowledge",
             "required_topics",
