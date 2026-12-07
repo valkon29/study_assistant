@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 from collections.abc import Callable, Sequence
 from datetime import date, timedelta
@@ -171,6 +172,8 @@ _DATA_RULE = (
     "stable IDs only when they were provided in the task input."
 )
 
+logger = logging.getLogger(__name__)
+
 _INSTRUCTIONS = {
     "intake": (
         "Extract editable study goal fields explicitly supplied in the conversation. "
@@ -306,7 +309,9 @@ class StudyGenerator:
             )
         payload = json.dumps(to_jsonable_python(data), ensure_ascii=False)
         feedback = ""
-        for _ in range(2):
+        transient_left = 2
+        validation_left = 2
+        while True:
             try:
                 async with (
                     # Long lesson narratives need more than a short Q&A reply.
@@ -331,11 +336,36 @@ class StudyGenerator:
                 if validate is not None:
                     validate(output)
                 return output
-            except (TimeoutError, ModelHTTPError, httpx.HTTPError, UserError) as exc:
+            except (TimeoutError, ModelHTTPError, httpx.HTTPError) as exc:
+                # Demand spikes on the provider side are usually temporary:
+                # retry a few times with a pause instead of failing at once.
+                transient = not isinstance(exc, ModelHTTPError) or (
+                    exc.status_code in {429, 503}
+                )
+                if transient and transient_left:
+                    transient_left -= 1
+                    pause = 3 * (2 - transient_left)
+                    logger.warning(
+                        "Task %s hit a transient provider error (%s); retrying in %ss.",
+                        task,
+                        exc,
+                        pause,
+                    )
+                    await asyncio.sleep(pause)
+                    continue
+                logger.warning("Task %s failed: %s", task, exc)
+                raise GenerationUnavailable(
+                    "Модель не смогла завершить этот шаг. Попробуйте ещё раз или проверьте её настройки."
+                ) from exc
+            except UserError as exc:
+                logger.warning("Task %s failed: %s", task, exc)
                 raise GenerationUnavailable(
                     "Модель не смогла завершить этот шаг. Попробуйте ещё раз или проверьте её настройки."
                 ) from exc
             except (AgentRunError, ValueError) as exc:
+                if not validation_left:
+                    break
+                validation_left -= 1
                 reason = (
                     str(exc)
                     if isinstance(exc, ValueError)
