@@ -55,6 +55,10 @@ QUESTIONS = {
 }
 DEFAULT_WEEKLY_MINUTES = 360
 SETTINGS_FIELDS = frozenset(GoalSettings.model_fields)
+GOAL_PROMPT = (
+    "К чему вы готовитесь и сколько у вас времени? Напишите своими словами. "
+    "Например, «Через две недели собеседование, хочу разобраться в SQL»."
+)
 HELP = (
     "• /goal <тема> — начать постановку новой цели.\n"
     "• /demo nlp — загрузить встроенный пример по NLP.\n"
@@ -150,8 +154,10 @@ class StudyApp:
         if command.startswith("/"):
             command = command.split("@", 1)[0].lower()
         goal = await self.goals.get(learner_id)
-        if command in {"/start", "/help"}:
+        if command == "/help":
             return Reply(text=HELP)
+        if command == "/start" or request.action == "welcome:example":
+            return self._welcome(goal, example=request.action == "welcome:example")
         if command == "/demo":
             return await self._demo(learner_id, goal, arg, request_key)
         if command == "/goal":
@@ -230,8 +236,45 @@ class StudyApp:
                 or (goal.review.practice and goal.review.practice.result is None)
             ):
                 return await self.reviews.answer(goal, text, request_key, received_at=request.received_at)
-            return await self._free_text(goal.learner_id, goal, text, request_key)
+            return await self._free_text(
+                learner_id, None if goal.status == "archived" else goal, text, request_key
+            )
         return Reply(text=HELP)
+
+    def _welcome(self, goal: Goal | None, *, example: bool) -> Reply:
+        if goal and goal.status == "draft":
+            return self._intake_view(goal)
+        if goal and goal.status == "active":
+            return Reply(
+                text=(
+                    f"Ваша цель — «{goal.topic}». Продолжите занятие или напишите "
+                    "«Покажи план» или «Хочу повторить карточки»."
+                ),
+                buttons=[Button(label="Продолжить занятие", action=f"next:{goal.id.hex}")],
+            )
+        if goal and goal.status == "completed":
+            return Reply(
+                text=f"Цель «{goal.topic}» достигнута. Напишите «Покажи прогресс», "
+                "«Повторим карточки» или расскажите, к чему хотите подготовиться дальше."
+            )
+        if example:
+            return Reply(
+                text=(
+                    "Пример занятия по SQL\n\n"
+                    "В столбце цены записаны 100, 0 и NULL. Что вернёт COUNT(цена)?\n\n"
+                    "Ответ — 2. Ноль считается, а NULL означает, что значения нет. "
+                    "Если ответили «3», попробуем похожую задачу с новыми числами.\n\n"
+                    + GOAL_PROMPT
+                )
+            )
+        return Reply(
+            text=(
+                "Я помогу составить план, разобраться в сложных темах и повторить "
+                "их перед дедлайном. Можно прислать свой конспект, задать вопрос "
+                "или попросить «Проверь меня».\n\n" + GOAL_PROMPT
+            ),
+            buttons=[Button(label="Посмотреть пример занятия", action="welcome:example")],
+        )
 
     async def _free_text(
         self, learner_id: int, goal: Goal | None, text: str, request_key: str
