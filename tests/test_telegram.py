@@ -210,3 +210,17 @@ async def test_send_reply_falls_back_to_plain_text_when_rich_message_fails():
     assert isinstance(method, SendMessage)
     assert method.chat_id == 42
     assert "Embeddings" in method.text
+
+
+def test_code_after_a_list_item_is_separated_by_blank_lines():
+    from study_assistant.mvp_runtime import separate_code_blocks
+
+    text = (
+        "- **Пример**:\n```python\ndef a():\n    yield 1\n\ndef b():\n    yield 2\n```\n"
+        "- **Нюанс**: текст"
+    )
+    assert separate_code_blocks(text) == (
+        "- **Пример**:\n\n```python\ndef a():\n    yield 1\n\ndef b():\n    yield 2\n```\n\n"
+        "- **Нюанс**: текст"
+    )
+    assert separate_code_blocks("Текст\n\n```\nx\n```\n") == "Текст\n\n```\nx\n```\n"

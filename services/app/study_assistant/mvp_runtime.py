@@ -160,6 +160,36 @@ def _escape_html(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+_FENCE = re.compile(r"^[ \t]*```")
+
+
+def separate_code_blocks(text: str) -> str:
+    """Surround fenced code with blank lines.
+
+    Telegram treats a fence that directly follows a list item as part of that
+    item, so a blank line inside the code ends the block early.
+    """
+    lines = text.split("\n")
+    result: list[str] = []
+    inside = False
+    for index, line in enumerate(lines):
+        if _FENCE.match(line):
+            if not inside:
+                if result and result[-1].strip():
+                    result.append("")
+                result.append(line.lstrip())
+                inside = True
+                continue
+            result.append(line.lstrip())
+            inside = False
+            following = lines[index + 1] if index + 1 < len(lines) else ""
+            if following.strip():
+                result.append("")
+            continue
+        result.append(line)
+    return "\n".join(result)
+
+
 def markdown_to_html(text: str) -> str:
     """Render the Markdown subset used in tutor answers as Telegram HTML.
 
@@ -217,7 +247,9 @@ async def send_reply(bot: Bot, app: StudyApp, job: Job, reply: Reply) -> None:
             await bot(
                 SendRichMessage(
                     chat_id=job.chat_id,
-                    rich_message=InputRichMessage(markdown=reply.text),
+                    rich_message=InputRichMessage(
+                        markdown=separate_code_blocks(reply.text)
+                    ),
                     reply_markup=keyboard,
                 )
             )
