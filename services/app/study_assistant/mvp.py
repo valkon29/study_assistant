@@ -25,6 +25,7 @@ from .mvp_jobs import Button, Reply, StudyRequest
 from .review_flow import ReviewFlow
 from .roadmap import (
     Answer,
+    Concept,
     CourseSection,
     Goal,
     GoalRules,
@@ -798,6 +799,19 @@ class StudyApp:
         return goal.roadmap is not None and goal.roadmap.goal_revision == goal.revision
 
     @staticmethod
+    def _discovery_query(
+        settings: GoalSettings, lesson: Lesson, concept: Concept
+    ) -> str:
+        # A bare label such as "Generators" finds power generators; the lesson
+        # title and goal topic keep web search within the subject.
+        parts = dict.fromkeys(
+            part.strip()
+            for part in (concept.label, lesson.title, settings.topic)
+            if part.strip()
+        )
+        return " — ".join(parts)[:300]
+
+    @staticmethod
     def _scope(goal: Goal) -> dict:
         rules = (
             goal.settings.rules
@@ -1053,7 +1067,7 @@ class StudyApp:
                     await self.library.discover(
                         goal.learner_id,
                         goal.id,
-                        concept.label,
+                        self._discovery_query(goal.settings, lesson, concept),
                         language=goal.settings.language,
                         limit=2,
                     )

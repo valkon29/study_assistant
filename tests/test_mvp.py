@@ -392,3 +392,21 @@ def test_citation_lines_group_passages_of_one_source():
         f"Вывод [{evidence[0].chunk_id}, {evidence[1].chunk_id}]", numbers
     )
     assert text == "Вывод [1]"
+
+
+def test_discovery_query_keeps_concept_within_lesson_and_goal_topic():
+    settings = GoalSettings(
+        topic="подготовиться к собеседованию на разработчика python",
+        target_outcome="Junior",
+        starting_level="базовый",
+        start_on=date(2026, 12, 7),
+        due_on=date(2026, 12, 22),
+        weekly_minutes=360,
+        timezone="Europe/Moscow",
+    )
+    concept = Concept(key="generators", label="Generators")
+    lesson = _lesson(title="Итераторы и генераторы", concepts=[concept])
+    assert StudyApp._discovery_query(settings, lesson, concept) == (
+        "Generators — Итераторы и генераторы — "
+        "подготовиться к собеседованию на разработчика python"
+    )
