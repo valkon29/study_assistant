@@ -417,3 +417,33 @@ def test_literal_line_breaks_become_real_outside_code():
 
     text = "## Iterators\\n\\n* Идея: `print('a\\nb')`\\n* Пример"
     assert _real_line_breaks(text) == "## Iterators\n\n* Идея: `print('a\\nb')`\n* Пример"
+
+
+async def test_generation_waits_out_provider_demand_spikes(monkeypatch):
+    from pydantic import BaseModel
+    from pydantic_ai.exceptions import ModelHTTPError
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import FunctionModel
+    from study_assistant import generation
+
+    class Out(BaseModel):
+        value: int
+
+    calls = []
+
+    def respond(messages, info):
+        calls.append(1)
+        if len(calls) <= 4:
+            raise ModelHTTPError(503, "gemini", {"error": "high demand"})
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"value": 7})])
+
+    pauses = []
+
+    async def sleep(seconds):
+        pauses.append(seconds)
+
+    monkeypatch.setattr(generation.asyncio, "sleep", sleep)
+    monkeypatch.setitem(generation._INSTRUCTIONS, "probe", "Return value 7.")
+    result = await StudyGenerator(FunctionModel(respond))._run("probe", {}, Out)
+    assert result.value == 7
+    assert pauses == [3, 6, 12, 24]

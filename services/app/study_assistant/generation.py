@@ -299,6 +299,11 @@ _INSTRUCTIONS = {
 }
 
 
+# Provider demand spikes (429/503) usually pass within a minute; wait about
+# 45 seconds in total before reporting the step as failed.
+_TRANSIENT_PAUSES = (3, 6, 12, 24)
+
+
 class StudyGenerator:
     def __init__(self, model: str | Model | None = None) -> None:
         self.model = model
@@ -316,7 +321,7 @@ class StudyGenerator:
             )
         payload = json.dumps(to_jsonable_python(data), ensure_ascii=False)
         feedback = ""
-        transient_left = 2
+        transient_used = 0
         validation_left = 2
         while True:
             try:
@@ -349,9 +354,12 @@ class StudyGenerator:
                 transient = not isinstance(exc, ModelHTTPError) or (
                     exc.status_code in {429, 503}
                 )
-                if transient and transient_left:
-                    transient_left -= 1
-                    pause = 3 * (2 - transient_left)
+                # Slow calls already spend 60 seconds each; retry them less so
+                # the whole job stays within its time budget.
+                limit = 2 if isinstance(exc, TimeoutError) else len(_TRANSIENT_PAUSES)
+                if transient and transient_used < limit:
+                    pause = _TRANSIENT_PAUSES[transient_used]
+                    transient_used += 1
                     logger.warning(
                         "Task %s hit a transient provider error (%s); retrying in %ss.",
                         task,
