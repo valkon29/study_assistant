@@ -17,11 +17,13 @@ from aiogram.exceptions import (
     TelegramForbiddenError,
     TelegramRetryAfter,
 )
+from aiogram.methods import SendRichMessage
 from aiogram.types import (
     BufferedInputFile,
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InputRichMessage,
     Message,
 )
 from psycopg import OperationalError
@@ -207,6 +209,22 @@ async def send_reply(bot: Bot, app: StudyApp, job: Job, reply: Reply) -> None:
         if reply.buttons
         else None
     )
+    if reply.markdown and job.chat_id:
+        # Lesson narratives and tutor answers read best as one Telegram
+        # article: headings, lists, quotes and tables survive intact instead
+        # of being flattened and split across 1900-character messages.
+        try:
+            await bot(
+                SendRichMessage(
+                    chat_id=job.chat_id,
+                    rich_message=InputRichMessage(markdown=reply.text),
+                    reply_markup=keyboard,
+                )
+            )
+            await _send_reply_file(bot, app, job, reply)
+            return
+        except TelegramBadRequest:
+            logger.warning("Rich message rejected; falling back to plain text.")
     texts = _chunks(reply.text, limit=1900)
     for index, text in enumerate(texts):
         reply_markup = keyboard if index == len(texts) - 1 else None
@@ -222,6 +240,10 @@ async def send_reply(bot: Bot, app: StudyApp, job: Job, reply: Reply) -> None:
                 await bot.send_message(job.chat_id, text, reply_markup=reply_markup)
         else:
             await bot.send_message(job.chat_id, text, reply_markup=reply_markup)
+    await _send_reply_file(bot, app, job, reply)
+
+
+async def _send_reply_file(bot: Bot, app: StudyApp, job: Job, reply: Reply) -> None:
     if reply.file_resource_id and reply.goal_id:
         result = await app.library.read_file(
             job.learner_id, reply.goal_id, reply.file_resource_id

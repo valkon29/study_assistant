@@ -3,9 +3,13 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from aiogram import Bot, Dispatcher
-from aiogram.methods import AnswerCallbackQuery, SendMessage
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.methods import AnswerCallbackQuery, SendMessage, SendRichMessage
+from aiogram.types import InputRichMessage
 from study_assistant.__main__ import parse_allowed_user_ids
 from study_assistant.models import StudySession
+from study_assistant.mvp_jobs import Button, Job, Reply, StudyRequest
+from study_assistant.mvp_runtime import send_reply
 from study_assistant.quiz import QuizGenerator
 from study_assistant.telegram import make_router, parse_goal
 
@@ -152,3 +156,57 @@ async def test_unlisted_sender_gets_only_their_id(allowed_user_ids):
     telegram.assert_not_awaited()
     assert not quizzes.mock_calls
     assert not storage.mock_calls
+
+
+def _job_and_markdown_reply() -> tuple[Job, Reply]:
+    job = Job(
+        id=1,
+        request_key="m:1:1",
+        learner_id=42,
+        chat_id=42,
+        request=StudyRequest(text="hello"),
+        result=None,
+        attempts=0,
+    )
+    reply = Reply(
+        text="# Embeddings\n\nEmbeddings map items to vectors.\n\n- point one\n- point two",
+        buttons=[Button(label="Далее", action="next:abc")],
+        markdown=True,
+    )
+    return job, reply
+
+
+async def test_send_reply_uses_rich_message_for_markdown():
+    session = AsyncMock(return_value=True)
+    bot = Bot("123:test-token", session=session)
+    job, reply = _job_and_markdown_reply()
+
+    await send_reply(bot, Mock(), job, reply)
+
+    method = session.await_args.args[1]
+    assert isinstance(method, SendRichMessage)
+    assert method.chat_id == 42
+    assert method.rich_message.markdown == reply.text
+    assert method.reply_markup.inline_keyboard[0][0].callback_data == "next:abc"
+
+
+async def test_send_reply_falls_back_to_plain_text_when_rich_message_fails():
+    session = AsyncMock(return_value=True)
+    session.side_effect = [
+        TelegramBadRequest(
+            method=SendRichMessage(
+                chat_id=42, rich_message=InputRichMessage(markdown="x")
+            ),
+            message="unsupported",
+        ),
+        True,
+    ]
+    bot = Bot("123:test-token", session=session)
+    job, reply = _job_and_markdown_reply()
+
+    await send_reply(bot, Mock(), job, reply)
+
+    method = session.await_args.args[1]
+    assert isinstance(method, SendMessage)
+    assert method.chat_id == 42
+    assert "Embeddings" in method.text
