@@ -7,6 +7,7 @@ from study_assistant.generation import (
     StudyGenerator,
     TutorIntent,
     _demo_intent,
+    _matching_concepts,
     _parse_ru_date,
 )
 from study_assistant.library import Evidence, Locator
@@ -335,3 +336,23 @@ def test_parse_setting_accepts_russian_duration():
     goal = _goal()
 
     assert app._parse_setting(goal, "due_on", "2 недели") == "2026-12-18"
+
+
+def test_keyword_fallback_matches_inflected_russian_concept_words():
+    lesson = _lesson(
+        title="Продвинутые типы данных и функции",
+        concepts=[
+            Concept(key="collections", label="Списки, словари, множества, генераторы коллекций"),
+            Concept(key="args", label="Распаковка и аргументы функций *args и **kwargs"),
+            Concept(key="oop", label="Наследование и полиморфизм"),
+        ],
+    )
+    item = Evidence(
+        chunk_id=uuid4(),
+        resource_id=uuid4(),
+        title="Вопросы на собеседовании",
+        text="Генераторы списков и словарей создают коллекции. "
+        "Функции принимают *args и **kwargs, чтобы передать любые аргументы.",
+        locator=Locator(heading="Базовый Python"),
+    )
+    assert _matching_concepts(lesson, item) == ["collections", "args"]

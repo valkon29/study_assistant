@@ -1191,11 +1191,30 @@ def _matching_concepts(lesson: Lesson, item: Evidence) -> list[str]:
     ]
     if exact:
         return exact
-    return [
-        concept.key
-        for concept in lesson.concepts
-        if _matches_any(f"{heading} {item.text}", _concept_terms(concept.label))
-    ]
+    text = f"{heading} {item.text}"
+    words = set(_normalize(text).split())
+    matched = []
+    for concept in lesson.concepts:
+        if _matches_any(text, _concept_terms(concept.label)):
+            matched.append(concept.key)
+            continue
+        # Long localized labels rarely appear verbatim in a passage; accept a
+        # chunk that mentions at least half of the label's significant words.
+        stems = {
+            _stem(term) for term in _normalize(concept.label).split() if len(term) >= 4
+        }
+        hits = sum(
+            1 for stem in stems if any(word.startswith(stem) for word in words)
+        )
+        if stems and hits >= max(2, (len(stems) + 1) // 2):
+            matched.append(concept.key)
+    return matched
+
+
+def _stem(word: str) -> str:
+    # Inflected forms share a prefix ("словари", "словарей"): drop up to three
+    # trailing letters but keep at least four.
+    return word[: max(4, len(word) - 3)]
 
 
 def _demo_plan(settings: GoalSettings, sections: Sequence[CourseSection]) -> PlanDraft:
