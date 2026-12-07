@@ -5,6 +5,9 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/services/app
 
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends graphviz fonts-dejavu-core fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
 COPY services/app/requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 COPY services/app/study_assistant services/app/study_assistant

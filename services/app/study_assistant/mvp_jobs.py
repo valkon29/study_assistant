@@ -7,6 +7,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import AwareDatetime, BaseModel, Field
 
+from .roadmap_graph import RoadmapGraph
+
 
 class StudyRequest(BaseModel):
     text: str = Field(default="", max_length=4096)
@@ -34,6 +36,7 @@ class Reply(BaseModel):
     goal_id: UUID | None = None
     activity: dict[str, Any] | None = None
     markdown: bool = False
+    roadmap_graph: RoadmapGraph | None = None
 
 
 class Job(BaseModel):
