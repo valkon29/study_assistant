@@ -305,8 +305,15 @@ _TRANSIENT_PAUSES = (3, 6, 12, 24)
 
 
 class StudyGenerator:
-    def __init__(self, model: str | Model | None = None) -> None:
+    def __init__(
+        self,
+        model: str | Model | None = None,
+        *,
+        fallback: str | Model | None = None,
+    ) -> None:
         self.model = model
+        # Used right away when the main model reports a demand spike.
+        self.fallback = fallback
 
     async def _run[Output: BaseModel](
         self,
@@ -323,13 +330,14 @@ class StudyGenerator:
         feedback = ""
         transient_used = 0
         validation_left = 2
+        current = self.model
         while True:
             try:
                 async with (
                     # Long lesson narratives need more than a short Q&A reply.
                     asyncio.timeout(60),
                     Agent(
-                        self.model,
+                        current,
                         name=f"study_{task}",
                         output_type=output_type,
                         instructions=f"{_DATA_RULE} {_INSTRUCTIONS[task]}",
@@ -357,7 +365,21 @@ class StudyGenerator:
                 # Slow calls already spend 60 seconds each; retry them less so
                 # the whole job stays within its time budget.
                 limit = 2 if isinstance(exc, TimeoutError) else len(_TRANSIENT_PAUSES)
+                if (
+                    transient
+                    and self.fallback is not None
+                    and current is self.model
+                    and not isinstance(exc, TimeoutError)
+                ):
+                    logger.warning(
+                        "Task %s hit a transient provider error (%s); trying the fallback model.",
+                        task,
+                        exc,
+                    )
+                    current = self.fallback
+                    continue
                 if transient and transient_used < limit:
+                    current = self.model
                     pause = _TRANSIENT_PAUSES[transient_used]
                     transient_used += 1
                     logger.warning(

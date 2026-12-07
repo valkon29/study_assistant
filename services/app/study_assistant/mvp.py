@@ -11,6 +11,7 @@ from .fsrs_client import ReviewScheduler
 from .generation import (
     GenerationError,
     StudyGenerator,
+    TutorIntent,
     _matching_concepts,
     _parse_ru_date,
 )
@@ -1260,13 +1261,27 @@ class StudyApp:
                 )
 
         goal = await self._save(goal, start)
-        explanation = await self._tutor(
-            goal,
-            f"Объясни тему «{lesson.title}».",
-            lesson=lesson,
-            evidence=citations[:16],
-            mode="lesson",
-        )
+        try:
+            explanation = await self._tutor(
+                goal,
+                f"Объясни тему «{lesson.title}».",
+                lesson=lesson,
+                evidence=citations[:16],
+                mode="lesson",
+            )
+        except GenerationError:
+            # Keep the lesson open while the model is overloaded: the learner
+            # can read the sources and take the checkpoint, then ask again.
+            explanation = Reply(
+                text="Рассказ по теме сейчас не получилось подготовить: модель перегружена. "
+                "Изучите материалы урока или откройте урок ещё раз чуть позже.\n\n"
+                + "\n".join(self._citation_lines(citations[:16])),
+                buttons=[
+                    Button(label="Повторить рассказ", action=f"l:{lesson_id.hex}"),
+                    *self._source_buttons(citations[:16]),
+                ],
+                markdown=True,
+            )
         # Markdown structure renders as a real article in rich messages:
         # a heading, an objective list, then the narrative.
         header = "\n".join(
@@ -1664,19 +1679,28 @@ class StudyApp:
                     )
                 ],
             )
-        intent = await self.generator.tutor_intent(
-            goal.settings,
-            message,
-            selected_lesson=lesson,
-            lessons=[item for item in goal.roadmap.lessons if item.removed_at is None]
-            if goal.roadmap
-            else [],
-            yesterday_topics=recalled,
-            latest_topic=events[-1] if events else None,
-            recent_turns=recent,
-            checkpoint_context=checkpoint_context,
-            local_today=self._today(goal),
-        )
+        if mode == "lesson" and lesson is not None:
+            # Opening a lesson already says what to explain; skip the model call
+            # that would only classify the request.
+            intent = TutorIntent(
+                kind="lesson_question",
+                lesson_id=lesson.id,
+                concept_keys=[concept.key for concept in lesson.concepts],
+            )
+        else:
+            intent = await self.generator.tutor_intent(
+                goal.settings,
+                message,
+                selected_lesson=lesson,
+                lessons=[item for item in goal.roadmap.lessons if item.removed_at is None]
+                if goal.roadmap
+                else [],
+                yesterday_topics=recalled,
+                latest_topic=events[-1] if events else None,
+                recent_turns=recent,
+                checkpoint_context=checkpoint_context,
+                local_today=self._today(goal),
+            )
         if intent.kind in {"clarify", "out_of_scope"}:
             choices = []
             if recalled and intent.kind == "clarify":

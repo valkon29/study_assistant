@@ -497,3 +497,77 @@ async def test_lesson_answer_with_only_an_overview_is_requested_again():
         "## Магические методы\n* Суть",
     ]
     assert replies == []
+
+
+async def test_lesson_opens_with_sources_when_the_model_is_overloaded(monkeypatch):
+    from types import SimpleNamespace
+
+    from study_assistant import mvp
+    from study_assistant.generation import GenerationUnavailable
+
+    lesson = _lesson(material_status="ready")
+    goal = _goal()
+    evidence = _evidence(url="https://example.com/notes")
+    app = StudyApp(goals=None, library=None, generator=None)
+
+    async def lesson_evidence(goal, lesson):
+        return [evidence]
+
+    async def save(goal, change):
+        return goal
+
+    async def tutor(*args, **kwargs):
+        raise GenerationUnavailable("503")
+
+    monkeypatch.setattr(mvp, "get_lesson", lambda goal, lesson_id: lesson)
+    monkeypatch.setattr(mvp, "lesson_blockers", lambda goal, lesson_id: [])
+    monkeypatch.setattr(mvp, "progress", lambda goal: SimpleNamespace(lessons=[]))
+    monkeypatch.setattr(app, "_valid_plan", lambda goal: True)
+    monkeypatch.setattr(app, "_lesson_evidence", lesson_evidence)
+    monkeypatch.setattr(app, "_save", save)
+    monkeypatch.setattr(app, "_tutor", tutor)
+
+    reply = await app._open_lesson(goal, lesson.id)
+
+    assert "модель перегружена" in reply.text
+    assert "1. Vectors notes — https://example.com/notes" in reply.text
+    labels = [button.label for button in reply.buttons]
+    assert labels[:3] == ["Отметить чтение изученным", "Начать контрольную", "Повторить рассказ"]
+
+
+async def test_generation_switches_to_the_fallback_model_on_demand_spikes(monkeypatch):
+    from pydantic import BaseModel
+    from pydantic_ai.exceptions import ModelHTTPError
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import FunctionModel
+    from study_assistant import generation
+
+    class Out(BaseModel):
+        value: int
+
+    def busy(messages, info):
+        raise ModelHTTPError(503, "main", {"error": "high demand"})
+
+    def spare(messages, info):
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"value": 3})])
+
+    pauses = []
+
+    async def sleep(seconds):
+        pauses.append(seconds)
+
+    monkeypatch.setattr(generation.asyncio, "sleep", sleep)
+    monkeypatch.setitem(generation._INSTRUCTIONS, "probe", "Return value 3.")
+    generator = StudyGenerator(FunctionModel(busy), fallback=FunctionModel(spare))
+    assert (await generator._run("probe", {}, Out)).value == 3
+    assert pauses == []
+
+
+def test_fallback_model_is_optional(monkeypatch):
+    from study_assistant.__main__ import configured_model
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("LLM_FALLBACK_MODEL", raising=False)
+    assert configured_model("LLM_FALLBACK_MODEL") is None
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "google:gemini-3.6-flash")
+    assert configured_model("LLM_FALLBACK_MODEL").model_name == "gemini-3.6-flash"

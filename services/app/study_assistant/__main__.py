@@ -30,8 +30,10 @@ def parse_allowed_user_ids(value: str) -> frozenset[int]:
     return frozenset(map(int, parts))
 
 
-def configured_model() -> str | GoogleModel | None:
-    model = os.environ.get("LLM_MODEL", "").strip()
+def configured_model(variable: str = "LLM_MODEL") -> str | GoogleModel | None:
+    model = os.environ.get(variable, "").strip()
+    if variable != "LLM_MODEL" and not model:
+        return None
     if model and not model.startswith("google:"):
         return model
 
@@ -115,7 +117,12 @@ async def main() -> None:
     if mode == "bot":
         await run_bot(token, allowed)
     else:
-        await run_worker(token, allowed, configured_model())
+        await run_worker(
+            token,
+            allowed,
+            configured_model(),
+            fallback=configured_model("LLM_FALLBACK_MODEL"),
+        )
 
 
 if __name__ == "__main__":

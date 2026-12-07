@@ -417,7 +417,9 @@ async def run_bot(token: str, allowed: frozenset[int]) -> None:
         )
 
 
-async def run_worker(token: str, allowed: frozenset[int], model) -> None:
+async def run_worker(
+    token: str, allowed: frozenset[int], model, *, fallback=None
+) -> None:
     conninfo = connection_string()
     await Storage(conninfo).migrate()
     key = os.getenv("TAVILY_API_KEY", "")
@@ -435,7 +437,7 @@ async def run_worker(token: str, allowed: frozenset[int], model) -> None:
         app = StudyApp(
             GoalStore(conninfo),
             Library(conninfo, blob_store, search=TavilySearch(search) if key else None),
-            StudyGenerator(model),
+            StudyGenerator(model, fallback=fallback),
             review_scheduler=ReviewScheduler(os.getenv("FSRS_MCP_URL", "http://fsrs:3000/mcp")),
         )
         last_tick = 0.0

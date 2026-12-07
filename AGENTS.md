@@ -26,6 +26,7 @@ Copy `.env.example` to `.env` and set these values.
 | `POSTGRES_DB`, `POSTGRES_USER` | Database and user names, both defaulting to `study_assistant` |
 | `GEMINI_API_KEY` | Enables structured generation with Gemma 4 31B through the Gemini API. Use a key from a Gemini API project with Free Tier access for Gemma. |
 | `LLM_MODEL` | Optional override with a `google:`, `openai:`, or `anthropic:` prefix. Leave both `LLM_MODEL` and `GEMINI_API_KEY` empty for the bundled examples. |
+| `LLM_FALLBACK_MODEL` | Optional second model in the same format. The worker switches to it at once when `LLM_MODEL` reports high demand. |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Set the key for the selected model provider |
 | `TAVILY_API_KEY` | Optional live web discovery for lesson materials |
 
