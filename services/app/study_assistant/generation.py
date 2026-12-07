@@ -17,6 +17,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
 from pydantic_core import to_jsonable_python
 
+from . import decisions
 from .library import Evidence
 from .review_types import (
     AnswerFeedback,
@@ -140,6 +141,10 @@ class TutorReply(BaseModel):
     follow_up: str | None = Field(default=None, max_length=1000)
 
 
+class IntentArgument(BaseModel):
+    argument: str | None = Field(max_length=300)
+
+
 class AppIntent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -241,6 +246,13 @@ _INSTRUCTIONS = {
         "report clarify when the question has multiple plausible meanings. Report only supplied "
         "concept keys you actually explained."
     ),
+    "intent_argument": (
+        "Extract the argument for the already selected action. Return null if omitted or hypothetical. "
+        "demo: nlp or course. add: exact source URL. outline: titles separated by |. "
+        "rules: course-only, mixed, clear-exclusions, or exclude <label | alias, label | alias>. "
+        "settings: command argument, e.g. deadline YYYY-MM-DD, hours 3, reminders off, "
+        "reminder HH:MM, timezone Europe/Moscow, review_reminders off. Use today for relative dates."
+    ),
     "app_intent": (
         "Classify what the learner wants from this chat message, which does not start with a "
         "slash command. Choose start_goal when they want to begin or restate a new study goal "
@@ -310,8 +322,10 @@ class StudyGenerator:
         model: str | Model | None = None,
         *,
         fallback: str | Model | None = None,
+        decisions_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.model = model
+        self.decisions_client = decisions_client
         # Used right away when the main model reports a demand spike.
         self.fallback = fallback
 
@@ -498,36 +512,38 @@ class StudyGenerator:
         if self.model is None:
             return _demo_intent(message, has_goal=has_goal)
 
-        goal_only_kinds = {
-            "next",
-            "roadmap",
-            "library",
-            "progress",
-            "settings",
-            "rules",
-            "archive",
-            "confirm",
-            "retry",
-            "quiz",
-            "review",
-            "outline",
-            "add",
+        data = {
+            "message": message,
+            "has_goal": has_goal,
+            "goal_status": goal_status,
+            "recent_turns": recent_turns[-6:],
         }
+        if self.decisions_client is not None:
+            kind = await decisions.route(
+                self.decisions_client,
+                json.dumps(to_jsonable_python(data), ensure_ascii=False),
+                has_goal, goal_status,
+            )
+            if kind is not None:
+                argument = None
+                if kind in {"demo", "add", "settings", "rules", "outline"}:
+                    result = await self._run(
+                        "intent_argument",
+                        {**data, "action": kind, "today": date.today().isoformat()},
+                        IntentArgument,
+                    )
+                    argument = result.argument
+                return AppIntent(kind=kind, argument=argument)
 
         def validate(output: AppIntent) -> None:
-            if output.kind in goal_only_kinds and not has_goal:
+            if not has_goal and output.kind not in decisions.BEFORE_GOAL:
                 raise ValueError(
                     "Only start_goal, demo, ask, help or none apply before a goal exists."
                 )
 
         return await self._run(
             "app_intent",
-            {
-                "message": message,
-                "has_goal": has_goal,
-                "goal_status": goal_status,
-                "recent_turns": recent_turns[-6:],
-            },
+            data,
             AppIntent,
             validate,
         )
@@ -1506,24 +1522,6 @@ _INTENT_PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
 )
 
-_GOAL_ONLY_INTENTS = frozenset(
-    {
-        "next",
-        "roadmap",
-        "library",
-        "progress",
-        "settings",
-        "rules",
-        "archive",
-        "confirm",
-        "retry",
-        "quiz",
-        "review",
-        "outline",
-        "add",
-    }
-)
-
 # Words that connect an implicit command phrase to its argument and are not
 # part of the argument itself.
 _ARGUMENT_FILLERS = frozenset({"на", "это", "to", "для"})
@@ -1563,7 +1561,7 @@ def _demo_intent(message: str, *, has_goal: bool) -> AppIntent:
         r"https?://\S+", lambda match: " " * len(match.group()), message.casefold()
     )
     for kind, phrases in _INTENT_PHRASES:
-        if kind in _GOAL_ONLY_INTENTS and not has_goal:
+        if not has_goal and kind not in decisions.BEFORE_GOAL:
             continue
         for phrase in phrases:
             match = _intent_pattern(phrase).search(lowered)

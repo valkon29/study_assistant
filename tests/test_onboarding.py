@@ -1,7 +1,6 @@
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-
 from study_assistant.generation import StudyGenerator
 from study_assistant.mvp import GOAL_PROMPT, HELP, StudyApp
 from study_assistant.mvp_jobs import StudyRequest

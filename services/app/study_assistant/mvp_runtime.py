@@ -488,8 +488,13 @@ async def run_worker(
     await Storage(conninfo).migrate()
     key = os.getenv("TAVILY_API_KEY", "")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
+    decisions_key = os.getenv("GEMINI_API_KEY")
+    decisions_enabled = os.getenv("GOOGLE_DECISIONS_ENABLED", "true").lower() == "true"
     async with (
         Bot(token) as bot,
+        httpx.AsyncClient(
+            headers={"x-goog-api-key": decisions_key or ""}, timeout=5
+        ) as decisions_client,
         httpx.AsyncClient(
             base_url="https://api.tavily.com", headers=headers, timeout=10
         ) as search,
@@ -501,7 +506,11 @@ async def run_worker(
         app = StudyApp(
             GoalStore(conninfo),
             Library(conninfo, blob_store, search=TavilySearch(search) if key else None),
-            StudyGenerator(model, fallback=fallback),
+            StudyGenerator(
+                model,
+                fallback=fallback,
+                decisions_client=(decisions_client if decisions_key and decisions_enabled else None),
+            ),
             review_scheduler=ReviewScheduler(os.getenv("FSRS_MCP_URL", "http://fsrs:3000/mcp")),
         )
         last_tick = 0.0

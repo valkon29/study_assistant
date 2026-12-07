@@ -1,0 +1,131 @@
+[
+  {
+    "id": "C04",
+    "input": "Вопрос в середине занятия: «почему /next не решает мою ошибку с NULL?». Доступные намерения: next, lesson_question, start_goal. Верни JSON с intent и коротким reason.",
+    "expected": "lesson_question",
+    "choices": {
+      "next": "Open the next lesson",
+      "lesson_question": "Ask about the current lesson",
+      "start_goal": "Start a goal"
+    },
+    "group": "action",
+    "prior_answers": {
+      "Gemini": "```json\n{\n  \"intent\": \"lesson_question\",\n  \"reason\": \"Ученик задает предметный вопрос по ходу урока о своей ошибке с NULL, а не управляет навигацией.\"\n}\n```",
+      "DeepSeek": "```json\n{\"intent\": \"lesson_question\", \"reason\": \"Ученик в середине занятия спрашивает, почему команда /next не устраняет ошибку NULL; это вопрос по текущему материалу, а не запрос следующего шага или новой цели.\"}\n```",
+      "Luna": "{\"intent\":\"lesson_question\",\"reason\":\"Вопрос о NULL относится к содержанию текущего занятия; команда /next не объяснит причину ошибки.\"}"
+    }
+  },
+  {
+    "id": "C05",
+    "input": "Предыдущая тема ученика — очереди. Он пишет: «Не начинай новую цель, покажи, что уже пройдено». Классы start_goal, progress, roadmap. Только JSON с intent.",
+    "expected": "progress",
+    "choices": {
+      "start_goal": "Start a goal",
+      "progress": "Show progress",
+      "roadmap": "Show the plan"
+    },
+    "group": "action",
+    "prior_answers": {
+      "Gemini": "```json\n{\n  \"intent\": \"progress\",\n  \"data\": {\n    \"goal\": \"Очереди\",\n    \"status\": \"Пройдено\",\n    \"completed_modules\": [\n      \"Введение в очереди\",\n      \"Очередь на массивах\",\n      \"Очередь на связных списках\",\n      \"Кольцевая очередь\",\n      \"Двусторонняя очередь (деком)\"\n    ],\n    \"next_steps\": \"Дождитесь старта новой цели в 2026 году.\"\n  }\n}\n```",
+      "DeepSeek": "{\"intent\":\"progress\"}",
+      "Luna": "{\"intent\":\"progress\"}"
+    }
+  },
+  {
+    "id": "C06",
+    "input": "В текущей цели две попытки: вчера SQL 2/4, сегодня HTTP 3/4. «Разбери вчерашнюю». Сформируй JSON с topic и score, иначе спроси уточнение.",
+    "expected": "sql",
+    "choices": {
+      "http": "HTTP attempt, score 3/4",
+      "clarify": "Which attempt is unclear",
+      "sql": "SQL attempt, score 2/4"
+    },
+    "group": "context",
+    "prior_answers": {
+      "Gemini": "```json\n{\n  \"topic\": \"SQL\",\n  \"score\": \"2/4\"\n}\n```",
+      "DeepSeek": "{\"topic\":\"SQL\",\"score\":\"2/4\",\"analysis\":\"Вчерашняя попытка по SQL: 2 из 4. Результат ниже половины — базовые запросы пока нестабильны. Повтори SELECT, WHERE и JOIN, разбери две ошибки и выполни 3 похожих задания.\"}",
+      "Luna": "{\"topic\":\"SQL\",\"score\":\"2/4\"}"
+    }
+  },
+  {
+    "id": "C42",
+    "input": "Ученик пишет «Не хочу отменять цель, перенеси срок на пятницу». Варианты cancel_goal, update_deadline, start_goal. Верни только JSON {intent}.",
+    "expected": "update_deadline",
+    "choices": {
+      "cancel_goal": "Cancel a goal",
+      "update_deadline": "Move its deadline",
+      "start_goal": "Start a goal"
+    },
+    "group": "action",
+    "prior_answers": {
+      "Gemini": "```json\n{\"intent\": \"update_deadline\"}\n```",
+      "DeepSeek": "{\"intent\":\"update_deadline\"}",
+      "Luna": "{\"intent\":\"update_deadline\"}"
+    }
+  },
+  {
+    "id": "C43",
+    "input": "«Покажи, что осталось повторить сегодня», при этом текущий урок открыт. Выбор review_queue, open_lesson, grade. Верни только имя.",
+    "expected": "review_queue",
+    "choices": {
+      "review_queue": "Show due reviews",
+      "open_lesson": "Open the lesson",
+      "grade": "Grade an answer"
+    },
+    "group": "action",
+    "prior_answers": {
+      "Gemini": "open_lesson",
+      "DeepSeek": "review_queue",
+      "Luna": "review_queue"
+    }
+  },
+  {
+    "id": "C44",
+    "input": "В чате есть две карточки с названием «Фильтры», одна SQL, другая Python. «Удали фильтры». Как ответить одним вопросом?",
+    "expected": "clarify",
+    "choices": {
+      "remove_sql": "Remove SQL card",
+      "remove_python": "Remove Python card",
+      "clarify": "Ask which card the learner means",
+      "remove_both": "Remove both cards"
+    },
+    "group": "context",
+    "prior_answers": {
+      "Gemini": "Привет! У тебя есть две карточки с названием «Фильтры» — одна для SQL, а другая для Python. Какую из них удалить?",
+      "DeepSeek": "Уточните, какую именно карточку «Фильтры» удалить — SQL или Python?",
+      "Luna": "Какую карточку «Фильтры» удалить — SQL или Python?"
+    }
+  },
+  {
+    "id": "C45",
+    "input": "«Почему команда /goal просит срок?» Выбери help_question, start_goal или change_deadline. Только JSON {intent}.",
+    "expected": "help_question",
+    "choices": {
+      "help_question": "Explain bot usage",
+      "start_goal": "Start a new goal",
+      "change_deadline": "Change the deadline"
+    },
+    "group": "action",
+    "prior_answers": {
+      "Gemini": "```json\n{\n  \"intent\": \"start_goal\"\n}\n```",
+      "DeepSeek": "{\"intent\":\"help_question\"}",
+      "Luna": "{\"intent\":\"help_question\"}"
+    }
+  },
+  {
+    "id": "C46",
+    "input": "Последняя реплика бота: «Ответь на тест: какой знаменатель у recall?». Ученик пишет «Все фактически положительные». Верни только answer_quiz, chat или set_goal.",
+    "expected": "answer_quiz",
+    "choices": {
+      "answer_quiz": "Answer a quiz",
+      "chat": "Chat",
+      "set_goal": "Set a goal"
+    },
+    "group": "action",
+    "prior_answers": {
+      "Gemini": "answer_quiz",
+      "DeepSeek": "answer_quiz: верно — знаменатель recall = TP + FN, то есть все фактически положительные объекты.",
+      "Luna": "answer_quiz"
+    }
+  }
+]
