@@ -447,3 +447,53 @@ async def test_generation_waits_out_provider_demand_spikes(monkeypatch):
     result = await StudyGenerator(FunctionModel(respond))._run("probe", {}, Out)
     assert result.value == 7
     assert pauses == [3, 6, 12, 24]
+
+
+async def test_lesson_answer_with_only_an_overview_is_requested_again():
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import FunctionModel
+
+    settings = GoalSettings(
+        topic="Python",
+        target_outcome="Junior",
+        starting_level="базовый",
+        start_on=date(2026, 12, 7),
+        due_on=date(2026, 12, 22),
+        weekly_minutes=360,
+        timezone="Europe/Moscow",
+    )
+    lesson = _lesson(
+        concepts=[Concept(key="classes", label="Классы"), Concept(key="dunder", label="Магические методы")]
+    )
+    evidence = _evidence()
+    intent = TutorIntent(kind="lesson_question", lesson_id=lesson.id, concept_keys=["classes", "dunder"])
+    chunk = str(evidence.chunk_id)
+    replies = [
+        [{"text": "Обзор ООП [", "chunk_ids": [chunk]}],
+        [
+            {"text": "Обзор ООП", "chunk_ids": [chunk]},
+            {"text": "## Классы\n* Суть", "chunk_ids": [chunk]},
+            {"text": "## Магические методы\n* Суть [", "chunk_ids": [chunk]},
+        ],
+    ]
+
+    def respond(messages, info):
+        blocks = replies.pop(0)
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    info.output_tools[0].name,
+                    {"kind": "answer", "blocks": blocks, "covered_concept_keys": ["classes", "dunder"]},
+                )
+            ]
+        )
+
+    reply = await StudyGenerator(FunctionModel(respond)).answer(
+        settings, intent, "Объясни тему", [evidence], mode="lesson", lesson=lesson
+    )
+    assert [block.text for block in reply.blocks] == [
+        "Обзор ООП",
+        "## Классы\n* Суть",
+        "## Магические методы\n* Суть",
+    ]
+    assert replies == []

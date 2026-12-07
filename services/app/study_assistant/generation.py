@@ -806,6 +806,17 @@ class StudyGenerator:
                 raise ValueError(
                     "Clarifications and evidence gaps must not claim taught concepts."
                 )
+            if (
+                mode == "lesson"
+                and lesson is not None
+                and output.kind == "answer"
+                and len(output.blocks) < min(len(lesson.concepts) + 1, 9)
+            ):
+                # An overloaded model sometimes stops after the overview.
+                raise ValueError(
+                    "A lesson needs an overview block and at least one block for each "
+                    f"of the {len(lesson.concepts)} lesson concepts."
+                )
             if output.kind != "answer" and not output.follow_up:
                 raise ValueError(
                     "State what the learner can provide when the answer cannot be written."
@@ -844,7 +855,8 @@ class StudyGenerator:
             validate,
         )
         for block in reply.blocks:
-            block.text = _real_line_breaks(block.text)
+            # Drop a citation bracket left open where the model stopped.
+            block.text = re.sub(r"\s*\[\s*$", "", _real_line_breaks(block.text))
         return reply
 
     async def review_cards(
