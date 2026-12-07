@@ -410,3 +410,10 @@ def test_discovery_query_keeps_concept_within_lesson_and_goal_topic():
         "Generators — Итераторы и генераторы — "
         "подготовиться к собеседованию на разработчика python"
     )
+
+
+def test_literal_line_breaks_become_real_outside_code():
+    from study_assistant.generation import _real_line_breaks
+
+    text = "## Iterators\\n\\n* Идея: `print('a\\nb')`\\n* Пример"
+    assert _real_line_breaks(text) == "## Iterators\n\n* Идея: `print('a\\nb')`\n* Пример"

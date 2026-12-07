@@ -820,7 +820,7 @@ class StudyGenerator:
                     "Do not repeat excluded topic aliases in the follow-up."
                 )
 
-        return await self._run(
+        reply = await self._run(
             "answer",
             {
                 "goal": settings,
@@ -835,6 +835,9 @@ class StudyGenerator:
             TutorReply,
             validate,
         )
+        for block in reply.blocks:
+            block.text = _real_line_breaks(block.text)
+        return reply
 
     async def review_cards(
         self, lesson: Lesson, evidence: Sequence[Evidence], settings: GoalSettings
@@ -1167,6 +1170,14 @@ def _parse_ru_date(message: str, local_today: date) -> date | None:
             parsed = date(year_num + 1, month, day_num)
         return parsed
     return None
+
+
+_CODE_OR_ESCAPED_BREAK = re.compile(r"(```.*?```|`[^`\n]*`)|\\n", re.DOTALL)
+
+
+def _real_line_breaks(text: str) -> str:
+    """Turn literal backslash-n left by the model into line breaks, outside code."""
+    return _CODE_OR_ESCAPED_BREAK.sub(lambda match: match.group(1) or "\n", text)
 
 
 def _matches_term(text: str, term: str) -> bool:
