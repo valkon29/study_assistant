@@ -10,7 +10,7 @@ from study_assistant.generation import (
     _matching_concepts,
     _parse_ru_date,
 )
-from study_assistant.library import Evidence, Locator
+from study_assistant.library import Evidence, LibraryError, Locator, _extract
 from study_assistant.mvp import StudyApp
 from study_assistant.roadmap import (
     Answer,
@@ -356,3 +356,13 @@ def test_keyword_fallback_matches_inflected_russian_concept_words():
         locator=Locator(heading="Базовый Python"),
     )
     assert _matching_concepts(lesson, item) == ["collections", "args"]
+
+
+def test_web_page_without_article_text_is_rejected():
+    footer = b"<html><body><footer>About</footer><p>Press Copyright Contact us</p></body></html>"
+    with pytest.raises(LibraryError) as error:
+        _extract(footer, "web", "text/html; charset=utf-8")
+    assert error.value.code == "no_text"
+
+    article = f"<html><body><h1>Args</h1><p>{'Функция принимает *args и **kwargs. ' * 20}</p></body></html>"
+    assert _extract(article.encode(), "web", "text/html; charset=utf-8")

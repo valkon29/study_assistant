@@ -27,6 +27,9 @@ MAX_PAGES = 500
 MAX_CHUNKS = 1600
 CHUNK_SIZE = 2200
 CHUNK_OVERLAP = 180
+# Script-rendered pages (video hosts, social posts, JS blogs) leave only a
+# site footer after parsing; a real article has far more text than this.
+MIN_WEB_TEXT = 500
 CATALOG_HOST = "study-catalog.invalid"
 
 ResourceOrigin = Literal["upload", "added_url", "discovered"]
@@ -562,6 +565,12 @@ def _extract(
             space = text.find(" ", start, end)
             if space != -1:
                 start = space + 1
+    if kind == "web" and len(" ".join(text for text, _ in chunks)) < MIN_WEB_TEXT:
+        raise LibraryError(
+            "no_text",
+            "На странице нет текста статьи: возможно, он загружается скриптом. "
+            "Добавьте другую ссылку или загрузите файл.",
+        )
     if not chunks:
         raise LibraryError(
             "no_text",
