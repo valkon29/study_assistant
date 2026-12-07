@@ -1250,7 +1250,15 @@ class StudyApp:
             evidence=citations[:16],
             mode="lesson",
         )
-        header = "\n".join([lesson.title, *lesson.objectives, ""])
+        # Markdown structure renders as a real article in rich messages:
+        # a heading, an objective list, then the narrative.
+        header = "\n".join(
+            [
+                f"# {lesson.title}",
+                *(f"- {objective}" for objective in lesson.objectives),
+                "",
+            ]
+        )
         buttons = [
             Button(label="Отметить чтение изученным", action=f"m:{lesson_id.hex}"),
             Button(label="Начать контрольную", action=f"q:{lesson_id.hex}"),
@@ -1342,7 +1350,7 @@ class StudyApp:
         lines = []
         for index, item in enumerate(evidence, 1):
             line = (
-                f"[{index}] {item.title}"
+                f"{index}. {item.title}"
                 + (
                     f", с. {item.locator.page}"
                     if item.locator.page
@@ -1355,7 +1363,7 @@ class StudyApp:
             if url and item.locator.anchor:
                 url = f"{url}#{item.locator.anchor}"
             if url:
-                line = f"{line}\n{url}"
+                line = f"{line} — {url}"
             lines.append(line)
         return lines
 

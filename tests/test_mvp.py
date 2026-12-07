@@ -208,12 +208,12 @@ def test_citation_lines_include_url_and_anchor():
     lines = StudyApp._citation_lines(
         [_evidence(url="https://example.com/notes", anchor="sec-2", page=3)]
     )
-    assert lines == ["[1] Vectors notes, с. 3\nhttps://example.com/notes#sec-2"]
+    assert lines == ["1. Vectors notes, с. 3 — https://example.com/notes#sec-2"]
 
 
 def test_citation_lines_without_url_keep_current_format():
     lines = StudyApp._citation_lines([_evidence(page=3)])
-    assert lines == ["[1] Vectors notes, с. 3"]
+    assert lines == ["1. Vectors notes, с. 3"]
 
 
 def test_select_chat_history_keeps_dialog_turns_and_caps_window():
