@@ -8,7 +8,12 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from .fsrs_client import ReviewScheduler
-from .generation import GenerationError, StudyGenerator, _parse_ru_date
+from .generation import (
+    GenerationError,
+    StudyGenerator,
+    _matching_concepts,
+    _parse_ru_date,
+)
 from .library import (
     BUNDLED_COURSE_NOTES,
     BUNDLED_COURSE_SYLLABUS,
@@ -1017,9 +1022,18 @@ class StudyApp:
         async def select(evidence: list[Evidence]) -> dict[UUID, list[str]]:
             if not evidence:
                 return {}
-            selection = await self.generator.select_evidence(
-                lesson, evidence, settings=goal.settings
-            )
+            try:
+                selection = await self.generator.select_evidence(
+                    lesson, evidence, settings=goal.settings
+                )
+            except GenerationError:
+                # Keep the lesson usable while the model is unavailable:
+                # match concepts by keywords the way the demo mode does.
+                return {
+                    item.chunk_id: keys
+                    for item in evidence
+                    if (keys := _matching_concepts(lesson, item))
+                }
             allowed = {item.chunk_id for item in evidence}
             return {
                 match.chunk_id: match.concept_keys
