@@ -177,6 +177,7 @@ logger = logging.getLogger(__name__)
 _INSTRUCTIONS = {
     "intake": (
         "Extract editable study goal fields explicitly supplied in the conversation. "
+        "Set language to the language the learner writes in. "
         "Ask focused questions for the missing outcome, deadline and starting level. "
         "Only ask about the weekly time budget if the learner already brought it up; "
         "otherwise leave weekly_minutes unset and let the default apply. "
@@ -218,7 +219,9 @@ _INSTRUCTIONS = {
         "lesson or checkpoint they refer to."
     ),
     "answer": (
-        "Explain the requested concept concisely for the learner's starting level. Answer only "
+        "Explain the requested concept concisely for the learner's starting level. "
+        "Write in the learner's language given by goal.language, even when the evidence "
+        "text is in another language. Answer only "
         "from the eligible evidence supplied for this question, plus the supplied checkpoint_context "
         "when the learner is asking about their last checkpoint attempt. Cite supporting chunk IDs in "
         "each factual answer block, including evidence_chunk_ids from checkpoint_context when you "
@@ -289,7 +292,9 @@ _INSTRUCTIONS = {
         "Write exactly three distinct multiple choice questions for the supplied lesson and "
         "eligible evidence. Each question has exactly one correct answer, a short explanation, "
         "and the exact chunk IDs that support it. Use only supplied concept keys. For a retry "
-        "include the missed concepts and vary questions from their previous wording."
+        "include the missed concepts and vary questions from their previous wording. Write the "
+        "questions, choices and explanations in the learner's language given by goal.language, "
+        "even when the evidence text is in another language."
     ),
 }
 
@@ -411,6 +416,10 @@ class StudyGenerator:
                     fields["due_on"] = local_today + timedelta(weeks=int(duration[1]))
                 if weekly and int(weekly[1]):
                     fields["weekly_minutes"] = 60 * int(weekly[1])
+                if not draft.get("language") and re.search(
+                    "[а-яё]", f"{topic} {message}"
+                ):
+                    fields["language"] = "ru"
             return IntakeResult(
                 proposed_fields=GoalFieldPatch.model_validate(fields),
                 questions=[

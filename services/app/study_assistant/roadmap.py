@@ -62,7 +62,7 @@ class GoalSettings(Record):
     due_on: date
     weekly_minutes: int = Field(gt=0, le=7 * 24 * 60)
     timezone: str
-    language: str = "en"
+    language: str = "ru"
     rules: GoalRules = Field(default_factory=GoalRules)
     follow_course_order: bool = False
 

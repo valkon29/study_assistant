@@ -597,6 +597,7 @@ class StudyApp:
             "outcome": "target_outcome",
             "результат": "target_outcome",
             "пояс": "timezone",
+            "язык": "language",
             "known": "prior_knowledge",
             "topics": "required_topics",
         }.get(field, field)
@@ -641,13 +642,15 @@ class StudyApp:
         if field not in QUESTIONS and field not in {
             "weekly_minutes",
             "timezone",
+            "language",
             "prior_knowledge",
             "required_topics",
         }:
             return Reply(
                 text=(
                     "/settings deadline ГГГГ-ММ-ДД\n/settings hours 6\n/settings timezone Europe/Moscow"
-                    "\n/settings outcome Опишите результат\n/settings level Стартовый уровень"
+                    "\n/settings language ru\n/settings outcome Опишите результат"
+                    "\n/settings level Стартовый уровень"
                     "\n/settings known Python, базовый ML\n/settings topics Attention, embeddings"
                     "\n/settings reminders on или off\n/settings review_reminders on или off\n/settings review_timezone Europe/Moscow\n/settings reminder ЧЧ:ММ"
                 )
