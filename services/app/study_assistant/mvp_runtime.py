@@ -6,6 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
+from subprocess import SubprocessError
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -35,6 +36,7 @@ from .library import Library, LocalBlobStore, TavilySearch
 from .mvp import StudyApp
 from .mvp_jobs import Job, JobStore, Reply, StudyRequest
 from .roadmap import progress
+from .roadmap_graph import RoadmapGraph, render_roadmap_graph
 from .roadmap_store import GoalStore
 from .storage import Storage
 
@@ -224,7 +226,37 @@ def markdown_to_html(text: str) -> str:
     return text
 
 
+async def _send_roadmap_graph(bot: Bot, chat_id: int, graph: RoadmapGraph) -> None:
+    try:
+        png, width, height = await asyncio.to_thread(render_roadmap_graph, graph)
+    except (OSError, SubprocessError, ValueError):
+        logger.warning("Roadmap graph could not be rendered; sending the text roadmap.")
+        return
+
+    caption = (
+        f"{graph.heading[:240]}\nСтрелка ведёт от урока к тому, для которого он нужен."
+    )
+    image = BufferedInputFile(png, filename="roadmap.png")
+    long_side = max(width, height)
+    if (
+        long_side <= 1800
+        and long_side <= 20 * min(width, height)
+        and len(png) <= 10_000_000
+    ):
+        try:
+            await bot.send_photo(chat_id, image, caption=caption)
+            return
+        except TelegramBadRequest:
+            logger.info("Roadmap photo rejected; sending the image as a file.")
+    try:
+        await bot.send_document(chat_id, image, caption=caption)
+    except TelegramBadRequest:
+        logger.warning("Roadmap image rejected; sending the text roadmap.")
+
+
 async def send_reply(bot: Bot, app: StudyApp, job: Job, reply: Reply) -> None:
+    if reply.roadmap_graph and job.chat_id is not None:
+        await _send_roadmap_graph(bot, job.chat_id, reply.roadmap_graph)
     keyboard = (
         InlineKeyboardMarkup(
             inline_keyboard=[

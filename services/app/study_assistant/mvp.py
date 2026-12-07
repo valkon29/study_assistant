@@ -45,6 +45,7 @@ from .roadmap import (
     require_studyable,
     submit_attempt,
 )
+from .roadmap_graph import ROADMAP_STATUS_LABELS, RoadmapGraph, RoadmapGraphLesson
 from .roadmap_store import GoalStore
 
 QUESTIONS = {
@@ -58,7 +59,7 @@ HELP = (
     "• /goal <тема> — начать постановку новой цели.\n"
     "• /demo nlp — загрузить встроенный пример по NLP.\n"
     "• /demo course — загрузить встроенный пример курса.\n"
-    "• /roadmap — показать план обучения.\n"
+    "• /roadmap — показать карту уроков и прогресс.\n"
     "• /library — посмотреть материалы.\n"
     "• /progress — показать прогресс.\n"
     "• /review — повторить изученное.\n"
@@ -80,15 +81,6 @@ _ACTION_LABELS = {
     "take_checkpoint": "контрольная работа",
     "goal_complete": "цель достигнута",
 }
-_STATUS_LABELS = {
-    "locked": "заблокировано",
-    "pending": "ожидает",
-    "in_progress": "в процессе",
-    "review_needed": "нужно повторить",
-    "completed": "завершено",
-    "needs sources": "нужны источники",
-}
-
 _CITATION_ID = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
@@ -1119,14 +1111,15 @@ class StudyApp:
 
     @staticmethod
     def _roadmap_view(goal: Goal) -> Reply:
-        if not goal.roadmap:
+        roadmap = goal.roadmap
+        if roadmap is None:
             return Reply(
                 text="Ваш план готовится. Используйте /retry, если планирование не удалось."
             )
         progress_by_lesson = {item.lesson_id: item for item in progress(goal).lessons}
         all_lessons = {
             lesson.id: lesson
-            for lesson in goal.roadmap.lessons
+            for lesson in roadmap.lessons
             if lesson.removed_at is None
         }
         lessons = sorted(
@@ -1138,25 +1131,29 @@ class StudyApp:
         )
         state = (
             " (план обновляется)"
-            if goal.roadmap.goal_revision != goal.revision
+            if roadmap.goal_revision != goal.revision
             else ""
         )
-        lines = [f"План · {goal.topic}{state}"]
+        graph_lessons = {}
+        for lesson in lessons:
+            item = progress_by_lesson[lesson.id]
+            status = item.status
+            if status == "pending" and item.material_status == "needs_sources":
+                status = "needs_sources"
+            graph_lessons[lesson.id] = RoadmapGraphLesson(
+                id=lesson.id, title=lesson.title, status=status
+            )
+
+        heading = f"План · {goal.topic}{state}"
+        lines = [heading]
         buttons = []
         for lesson in lessons[:25]:
-            item = progress_by_lesson.get(lesson.id)
-            blockers = (
-                [
-                    all_lessons[key].title
-                    for key in item.blocked_by_lesson_ids
-                    if key in all_lessons
-                ]
-                if item
-                else []
-            )
-            status = _STATUS_LABELS.get(item.status, item.status) if item else ""
-            if lesson.material_status == "needs_sources" and status == "ожидает":
-                status = "нужны источники"
+            blockers = [
+                all_lessons[key].title
+                for key in progress_by_lesson[lesson.id].blocked_by_lesson_ids
+                if key in all_lessons
+            ]
+            status = ROADMAP_STATUS_LABELS[graph_lessons[lesson.id].status]
             due = f" · дедлайн {lesson.due_on}" if lesson.due_on else ""
             lines.append(f"• {lesson.title} · {status}{due}")
             if blockers:
@@ -1167,7 +1164,21 @@ class StudyApp:
                 f"Показано 25 из {len(lessons)} уроков. Используйте /next, "
                 "чтобы следовать полному расписанию."
             )
-        return Reply(text="\n".join(lines), buttons=buttons)
+        graph = (
+            RoadmapGraph(
+                heading=heading,
+                lessons=list(graph_lessons.values()),
+                prerequisites=[
+                    edge
+                    for edge in roadmap.prerequisites
+                    if edge.prerequisite_lesson_id in graph_lessons
+                    and edge.lesson_id in graph_lessons
+                ],
+            )
+            if graph_lessons
+            else None
+        )
+        return Reply(text="\n".join(lines), buttons=buttons, roadmap_graph=graph)
 
     async def _progress_reply(self, goal: Goal) -> Reply:
         reply = self._progress_view(goal)
