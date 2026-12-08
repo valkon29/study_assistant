@@ -1,0 +1,1096 @@
+[
+  {
+    "id": "T01",
+    "independent": "progress",
+    "slots": {
+      "A": "deepseek",
+      "B": "gemini",
+      "C": "decisions",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T02",
+    "independent": "roadmap",
+    "slots": {
+      "A": "luna",
+      "B": "decisions",
+      "C": "gemini",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T03",
+    "independent": "review",
+    "slots": {
+      "A": "gemini",
+      "B": "decisions",
+      "C": "deepseek",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T04",
+    "independent": "quiz",
+    "slots": {
+      "A": "gemini",
+      "B": "luna",
+      "C": "deepseek",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T05",
+    "independent": "help",
+    "slots": {
+      "A": "deepseek",
+      "B": "luna",
+      "C": "decisions",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T06",
+    "independent": "archive",
+    "slots": {
+      "A": "decisions",
+      "B": "luna",
+      "C": "gemini",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T07",
+    "independent": "rules",
+    "slots": {
+      "A": "deepseek",
+      "B": "decisions",
+      "C": "gemini",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T08",
+    "independent": "settings",
+    "slots": {
+      "A": "luna",
+      "B": "decisions",
+      "C": "gemini",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T09",
+    "independent": "ask",
+    "slots": {
+      "A": "deepseek",
+      "B": "decisions",
+      "C": "gemini",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T10",
+    "independent": "library",
+    "slots": {
+      "A": "deepseek",
+      "B": "luna",
+      "C": "decisions",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T11",
+    "independent": "add",
+    "slots": {
+      "A": "deepseek",
+      "B": "luna",
+      "C": "decisions",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T12",
+    "independent": "ask",
+    "slots": {
+      "A": "decisions",
+      "B": "luna",
+      "C": "deepseek",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T13",
+    "independent": "outline",
+    "slots": {
+      "A": "gemini",
+      "B": "luna",
+      "C": "deepseek",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T14",
+    "independent": "retry",
+    "slots": {
+      "A": "deepseek",
+      "B": "gemini",
+      "C": "luna",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T15",
+    "independent": "next",
+    "slots": {
+      "A": "deepseek",
+      "B": "luna",
+      "C": "decisions",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T16",
+    "independent": "settings",
+    "slots": {
+      "A": "luna",
+      "B": "deepseek",
+      "C": "decisions",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T17",
+    "independent": "none",
+    "slots": {
+      "A": "decisions",
+      "B": "gemini",
+      "C": "luna",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T18",
+    "independent": "demo",
+    "slots": {
+      "A": "deepseek",
+      "B": "gemini",
+      "C": "luna",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T19",
+    "independent": "start_goal",
+    "slots": {
+      "A": "gemini",
+      "B": "decisions",
+      "C": "deepseek",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T20",
+    "independent": "help",
+    "slots": {
+      "A": "gemini",
+      "B": "decisions",
+      "C": "luna",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T21",
+    "independent": "confirm",
+    "slots": {
+      "A": "decisions",
+      "B": "gemini",
+      "C": "deepseek",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T22",
+    "independent": "none",
+    "slots": {
+      "A": "luna",
+      "B": "gemini",
+      "C": "deepseek",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T23",
+    "independent": "settings",
+    "slots": {
+      "A": "decisions",
+      "B": "gemini",
+      "C": "deepseek",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T24",
+    "independent": "rules",
+    "slots": {
+      "A": "deepseek",
+      "B": "decisions",
+      "C": "luna",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T25",
+    "independent": "help",
+    "slots": {
+      "A": "luna",
+      "B": "gemini",
+      "C": "decisions",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T26",
+    "independent": "review",
+    "slots": {
+      "A": "decisions",
+      "B": "luna",
+      "C": "gemini",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T27",
+    "independent": "quiz",
+    "slots": {
+      "A": "gemini",
+      "B": "decisions",
+      "C": "luna",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T28",
+    "independent": "next",
+    "slots": {
+      "A": "gemini",
+      "B": "decisions",
+      "C": "luna",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T29",
+    "independent": "ask",
+    "slots": {
+      "A": "luna",
+      "B": "gemini",
+      "C": "decisions",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T30",
+    "independent": "progress",
+    "slots": {
+      "A": "decisions",
+      "B": "deepseek",
+      "C": "luna",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T31",
+    "independent": "help",
+    "slots": {
+      "A": "gemini",
+      "B": "decisions",
+      "C": "deepseek",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T32",
+    "independent": "ask",
+    "slots": {
+      "A": "gemini",
+      "B": "deepseek",
+      "C": "decisions",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T33",
+    "independent": "review",
+    "slots": {
+      "A": "luna",
+      "B": "decisions",
+      "C": "gemini",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T34",
+    "independent": "quiz",
+    "slots": {
+      "A": "deepseek",
+      "B": "luna",
+      "C": "gemini",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T35",
+    "independent": "rules",
+    "slots": {
+      "A": "decisions",
+      "B": "luna",
+      "C": "gemini",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "luna"
+    ]
+  },
+  {
+    "id": "T36",
+    "independent": "library",
+    "slots": {
+      "A": "decisions",
+      "B": "luna",
+      "C": "gemini",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T37",
+    "independent": "ask",
+    "slots": {
+      "A": "decisions",
+      "B": "deepseek",
+      "C": "luna",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T38",
+    "independent": "settings",
+    "slots": {
+      "A": "deepseek",
+      "B": "gemini",
+      "C": "luna",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T39",
+    "independent": "roadmap",
+    "slots": {
+      "A": "luna",
+      "B": "deepseek",
+      "C": "gemini",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B"
+    ],
+    "best": [
+      "deepseek",
+      "luna"
+    ]
+  },
+  {
+    "id": "T40",
+    "independent": "outline",
+    "slots": {
+      "A": "decisions",
+      "B": "deepseek",
+      "C": "gemini",
+      "D": "luna"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T41",
+    "independent": "add",
+    "slots": {
+      "A": "deepseek",
+      "B": "luna",
+      "C": "gemini",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T42",
+    "independent": "none",
+    "slots": {
+      "A": "luna",
+      "B": "deepseek",
+      "C": "decisions",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T43",
+    "independent": "start_goal",
+    "slots": {
+      "A": "decisions",
+      "B": "luna",
+      "C": "deepseek",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T44",
+    "independent": "archive",
+    "slots": {
+      "A": "luna",
+      "B": "deepseek",
+      "C": "decisions",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T45",
+    "independent": "none",
+    "slots": {
+      "A": "luna",
+      "B": "deepseek",
+      "C": "gemini",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T46",
+    "independent": "retry",
+    "slots": {
+      "A": "gemini",
+      "B": "deepseek",
+      "C": "luna",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T47",
+    "independent": "settings",
+    "slots": {
+      "A": "luna",
+      "B": "decisions",
+      "C": "deepseek",
+      "D": "gemini"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T48",
+    "independent": "help",
+    "slots": {
+      "A": "gemini",
+      "B": "decisions",
+      "C": "luna",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T49",
+    "independent": "next",
+    "slots": {
+      "A": "deepseek",
+      "B": "gemini",
+      "C": "luna",
+      "D": "decisions"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  },
+  {
+    "id": "T50",
+    "independent": "progress",
+    "slots": {
+      "A": "luna",
+      "B": "gemini",
+      "C": "decisions",
+      "D": "deepseek"
+    },
+    "selected": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "best": [
+      "decisions",
+      "deepseek",
+      "gemini",
+      "luna"
+    ]
+  }
+]

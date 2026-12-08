@@ -33,3 +33,7 @@ PYTHONPATH=services/app python eval/decisions/run.py C43 R46
 ```
 
 [Архивные запросы и прежние ответы](replay.json) · [Реплики и ожидаемые действия](router.json) · [Первый прогон](router-first.jsonl) · [Финальные ответы, токены и задержки](results.jsonl)
+
+## Сравнение четырёх моделей на новых сообщениях
+
+Для 50 дополнительных ситуаций собраны ответы Google Decisions 1, Gemini 3.5 Flash-Lite, DeepSeek Flash и GPT-6 Luna. Проверены все 18 действий бота. [Результаты, ошибки, задержки и стоимость](comparison50/README.md) · [Все 200 ответов](comparison50/answers.md)

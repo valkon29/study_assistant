@@ -1,0 +1,397 @@
+[
+  {
+    "id": "T01",
+    "goal_status": "active",
+    "message": "Я вчера занимался. Сколько уроков уже зачтено?",
+    "recent_turns": [],
+    "expected": "progress"
+  },
+  {
+    "id": "T02",
+    "goal_status": "active",
+    "message": "Сколько тем в программе и в каком порядке они идут?",
+    "recent_turns": [],
+    "expected": "roadmap"
+  },
+  {
+    "id": "T03",
+    "goal_status": "active",
+    "message": "Верни те карточки, у которых сегодня подошёл интервал.",
+    "recent_turns": [],
+    "expected": "review"
+  },
+  {
+    "id": "T04",
+    "goal_status": "active",
+    "message": "Карточки потом. Сейчас проверь, усвоил ли я этот урок, контрольными вопросами.",
+    "recent_turns": [],
+    "expected": "quiz"
+  },
+  {
+    "id": "T05",
+    "goal_status": "active",
+    "message": "Если нажать «в архив», что станет с планом? Пока просто интересуюсь.",
+    "recent_turns": [],
+    "expected": "help"
+  },
+  {
+    "id": "T06",
+    "goal_status": "active",
+    "message": "С этой подготовкой закончил. Убери действующую цель в архив.",
+    "recent_turns": [],
+    "expected": "archive"
+  },
+  {
+    "id": "T07",
+    "goal_status": "active",
+    "message": "Из программы исключи только рекурсию. Саму цель сохрани.",
+    "recent_turns": [],
+    "expected": "rules"
+  },
+  {
+    "id": "T08",
+    "goal_status": "active",
+    "message": "Дату интервью передвинули. Поставь дедлайн на 24 января.",
+    "recent_turns": [],
+    "expected": "settings"
+  },
+  {
+    "id": "T09",
+    "goal_status": "active",
+    "message": "В статье пишут «deadline scheduler». Объясни, что это в ядре Linux.",
+    "recent_turns": [],
+    "expected": "ask"
+  },
+  {
+    "id": "T10",
+    "goal_status": "active",
+    "message": "Открой список ссылок и файлов, которые я уже прислал.",
+    "recent_turns": [],
+    "expected": "library"
+  },
+  {
+    "id": "T11",
+    "goal_status": "active",
+    "message": "Вот справочник https://docs.python.org/3/reference/ — сохрани его для этой цели.",
+    "recent_turns": [],
+    "expected": "add"
+  },
+  {
+    "id": "T12",
+    "goal_status": "active",
+    "message": "В https://docs.python.org/3/reference/ не понял область видимости. Объясни на примере.",
+    "recent_turns": [],
+    "expected": "ask"
+  },
+  {
+    "id": "T13",
+    "goal_status": "active",
+    "message": "Замени оглавление курса: сначала SQL, затем индексы, в конце транзакции.",
+    "recent_turns": [],
+    "expected": "outline"
+  },
+  {
+    "id": "T14",
+    "goal_status": "active",
+    "message": "Сборка плана упала на середине. Запусти её ещё раз для той же цели.",
+    "recent_turns": [],
+    "expected": "retry"
+  },
+  {
+    "id": "T15",
+    "goal_status": "active",
+    "message": "Список тем я видел. Давай уже заниматься, открывай очередной урок.",
+    "recent_turns": [],
+    "expected": "next"
+  },
+  {
+    "id": "T16",
+    "goal_status": "active",
+    "message": "Не трогай срок подготовки. Переставь время напоминания с девяти на восемь.",
+    "recent_turns": [],
+    "expected": "settings"
+  },
+  {
+    "id": "T17",
+    "goal_status": "active",
+    "message": "Ок, спасибо, на сегодня всё.",
+    "recent_turns": [],
+    "expected": "none"
+  },
+  {
+    "id": "T18",
+    "goal_status": null,
+    "message": "Дай попробовать готовый пример подготовки по NLP.",
+    "recent_turns": [],
+    "expected": "demo"
+  },
+  {
+    "id": "T19",
+    "goal_status": null,
+    "message": "Через месяц собеседование на аналитика. Хочу подготовиться с тобой.",
+    "recent_turns": [],
+    "expected": "start_goal"
+  },
+  {
+    "id": "T20",
+    "goal_status": null,
+    "message": "Какие у тебя есть возможности для ученика?",
+    "recent_turns": [],
+    "expected": "help"
+  },
+  {
+    "id": "T21",
+    "goal_status": "draft",
+    "message": "Да, запускай.",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Подтвердить предложенный план подготовки?"
+      }
+    ],
+    "expected": "confirm"
+  },
+  {
+    "id": "T22",
+    "goal_status": "draft",
+    "message": "В середине января, точный день скажут позже.",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Когда назначено собеседование?"
+      }
+    ],
+    "expected": "none"
+  },
+  {
+    "id": "T23",
+    "goal_status": "draft",
+    "message": "Погоди с подтверждением. Измени срок в черновике на 1 марта.",
+    "recent_turns": [],
+    "expected": "settings"
+  },
+  {
+    "id": "T24",
+    "goal_status": "draft",
+    "message": "Перед подтверждением поставь ограничение: использовать только материалы с моего курса.",
+    "recent_turns": [],
+    "expected": "rules"
+  },
+  {
+    "id": "T25",
+    "goal_status": "draft",
+    "message": "Когда план будет готов, как потом поменять в нём срок?",
+    "recent_turns": [],
+    "expected": "help"
+  },
+  {
+    "id": "T26",
+    "goal_status": "active",
+    "message": "Да, запускай.",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Открыть карточки, которые пора повторить?"
+      }
+    ],
+    "expected": "review"
+  },
+  {
+    "id": "T27",
+    "goal_status": "active",
+    "message": "Да, запускай.",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Начать контрольную по текущему уроку?"
+      }
+    ],
+    "expected": "quiz"
+  },
+  {
+    "id": "T28",
+    "goal_status": "active",
+    "message": "Да, запускай.",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Открыть следующий урок?"
+      }
+    ],
+    "expected": "next"
+  },
+  {
+    "id": "T29",
+    "goal_status": "active",
+    "message": "А если оба значения NULL?",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Сравнение через знак равенства в SQL может дать UNKNOWN."
+      }
+    ],
+    "expected": "ask"
+  },
+  {
+    "id": "T30",
+    "goal_status": "active",
+    "message": "И сколько я уже закрыл?",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Всего в программе восемь уроков."
+      }
+    ],
+    "expected": "progress"
+  },
+  {
+    "id": "T31",
+    "goal_status": "active",
+    "message": "В мануале пример «/archive». Что эта команда делает в твоём боте?",
+    "recent_turns": [],
+    "expected": "help"
+  },
+  {
+    "id": "T32",
+    "goal_status": "active",
+    "message": "Преподаватель написал «сделай git archive». Объясни, как эта команда упаковывает файлы.",
+    "recent_turns": [],
+    "expected": "ask"
+  },
+  {
+    "id": "T33",
+    "goal_status": "active",
+    "message": "Не тест по теме, а интервальное повторение. Что у меня на сегодня?",
+    "recent_turns": [],
+    "expected": "review"
+  },
+  {
+    "id": "T34",
+    "goal_status": "active",
+    "message": "Не спрашивай старые карточки, устрой зачёт по только что пройденной теме.",
+    "recent_turns": [],
+    "expected": "quiz"
+  },
+  {
+    "id": "T35",
+    "goal_status": "active",
+    "message": "Верни возможность искать материалы в сети. Ограничение на источники больше не нужно.",
+    "recent_turns": [],
+    "expected": "rules"
+  },
+  {
+    "id": "T36",
+    "goal_status": "active",
+    "message": "Ничего нового не ищи. Покажи, что уже лежит в библиотеке.",
+    "recent_turns": [],
+    "expected": "library"
+  },
+  {
+    "id": "T37",
+    "goal_status": "active",
+    "message": "От чего зависит интервал повторения в алгоритме FSRS? Хочу понять математику.",
+    "recent_turns": [],
+    "expected": "ask"
+  },
+  {
+    "id": "T38",
+    "goal_status": "active",
+    "message": "Убери только уведомления о повторениях, сами карточки оставь.",
+    "recent_turns": [],
+    "expected": "settings"
+  },
+  {
+    "id": "T39",
+    "goal_status": "active",
+    "message": "Show the course outline and prerequisites; please leave the topics as they are.",
+    "recent_turns": [],
+    "expected": "roadmap"
+  },
+  {
+    "id": "T40",
+    "goal_status": "active",
+    "message": "Порядок тем из программы надо заменить: «HTTP | Кэширование | CDN». Внеси это оглавление.",
+    "recent_turns": [],
+    "expected": "outline"
+  },
+  {
+    "id": "T41",
+    "goal_status": "active",
+    "message": "Не открывай следующий урок. Запиши https://www.postgresql.org/docs/current/ в источники.",
+    "recent_turns": [],
+    "expected": "add"
+  },
+  {
+    "id": "T42",
+    "goal_status": "draft",
+    "message": "Ноль коммерческого опыта, но на Python делал пару pet-проектов.",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Какой у тебя сейчас уровень?"
+      }
+    ],
+    "expected": "none"
+  },
+  {
+    "id": "T43",
+    "goal_status": "draft",
+    "message": "Хочу начать совсем другую учебную цель — разговорный английский.",
+    "recent_turns": [],
+    "expected": "start_goal"
+  },
+  {
+    "id": "T44",
+    "goal_status": "draft",
+    "message": "Передумал заниматься. Архивируй этот черновик цели.",
+    "recent_turns": [],
+    "expected": "archive"
+  },
+  {
+    "id": "T45",
+    "goal_status": null,
+    "message": "Привет 👋",
+    "recent_turns": [],
+    "expected": "none"
+  },
+  {
+    "id": "T46",
+    "goal_status": "active",
+    "message": "Вчера построение плана закончилось ошибкой. Давай ещё одну попытку.",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "Повторить неудачную генерацию? Напиши, если нужно запустить её заново."
+      }
+    ],
+    "expected": "retry"
+  },
+  {
+    "id": "T47",
+    "goal_status": "active",
+    "message": "Скинь текущие настройки: часовой пояс и время напоминания.",
+    "recent_turns": [],
+    "expected": "settings"
+  },
+  {
+    "id": "T48",
+    "goal_status": "active",
+    "message": "«Убери только уведомления» — это пример. Как правильно сформулировать такую просьбу боту?",
+    "recent_turns": [],
+    "expected": "help"
+  },
+  {
+    "id": "T49",
+    "goal_status": "active",
+    "message": "пагнали дальше, открой след урок плиз",
+    "recent_turns": [],
+    "expected": "next"
+  },
+  {
+    "id": "T50",
+    "goal_status": "active",
+    "message": "Мне нужен отчёт по пройденному, а не полный список будущих тем.",
+    "recent_turns": [],
+    "expected": "progress"
+  }
+]

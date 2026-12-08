@@ -1,0 +1,58 @@
+{
+  "decisions": {
+    "attempts": 50,
+    "status_counts": {
+      "200": 50
+    },
+    "tokens": [
+      21184,
+      0,
+      0
+    ],
+    "usd": 0.0021184,
+    "median_s": 0.3875,
+    "p95_s": 0.59,
+    "correct": 49
+  },
+  "gemini": {
+    "attempts": 57,
+    "status_counts": {
+      "200": 50,
+      "503": 7
+    },
+    "tokens": [
+      17871,
+      0,
+      54
+    ],
+    "usd": 0.0054963,
+    "median_s": 1.733,
+    "p95_s": 7.989,
+    "correct": 48
+  },
+  "deepseek": {
+    "attempts": 50,
+    "status_counts": {
+      "200": 50
+    },
+    "tokens": [
+      13520,
+      6144,
+      3391
+    ],
+    "usd": 0.004081032,
+    "median_s": 1.2494999999999998,
+    "p95_s": 1.862,
+    "correct": 50
+  },
+  "luna": {
+    "batches": 2,
+    "tokens": [
+      55331,
+      162432,
+      1264
+    ],
+    "usd": 0.00778942,
+    "correct": 50
+  }
+}
