@@ -412,6 +412,40 @@ def test_discovery_query_keeps_concept_within_lesson_and_goal_topic():
     )
 
 
+async def test_discovery_skips_pages_that_fail_until_enough_are_ready():
+    from types import SimpleNamespace
+
+    from study_assistant.library import Library, SearchResult
+
+    urls = [f"https://example.org/{index}" for index in range(6)]
+    broken = {urls[0], urls[2]}
+    requested = []
+
+    class Search:
+        async def search(self, query, language="en", limit=3):
+            requested.append(limit)
+            return [SearchResult(url=url, title=url, snippet="") for url in urls[:limit]]
+
+    library = Library("", None, search=Search())
+    ids = {url: uuid4() for url in urls}
+
+    async def register_url(learner_id, goal_id, url, **kwargs):
+        return SimpleNamespace(id=ids[url], url=url)
+
+    async def ingest(learner_id, goal_id, resource_id):
+        url = next(url for url, value in ids.items() if value == resource_id)
+        return SimpleNamespace(
+            id=resource_id, status="failed" if url in broken else "ready"
+        )
+
+    library.register_url = register_url
+    library.ingest = ingest
+    resources = await library.discover(1, uuid4(), "query", limit=2)
+    assert requested == [6]
+    assert [resource.id for resource in resources] == [ids[url] for url in urls[:4]]
+    assert sum(resource.status == "ready" for resource in resources) == 2
+
+
 def test_literal_line_breaks_become_real_outside_code():
     from study_assistant.generation import _real_line_breaks
 
