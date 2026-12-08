@@ -942,8 +942,12 @@ class Library:
         language: str = "en",
         limit: int = 3,
     ) -> list[Resource]:
+        # Many pages fail to download or render their text with scripts, so
+        # ask for spare results and keep going until enough of them are ready.
         resources = []
-        for result in await self.search(query, language, limit):
+        for result in await self.search(query, language, limit * 3):
+            if sum(resource.status == "ready" for resource in resources) >= limit:
+                break
             try:
                 resource = await self.register_url(
                     learner_id,

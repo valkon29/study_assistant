@@ -1,0 +1,371 @@
+[
+  {
+    "id": "R01",
+    "goal_status": "active",
+    "message": "Покажи мои успехи",
+    "expected": "progress",
+    "recent_turns": []
+  },
+  {
+    "id": "R02",
+    "goal_status": "active",
+    "message": "Не начинай новую цель, покажи, что уже пройдено",
+    "expected": "progress",
+    "recent_turns": []
+  },
+  {
+    "id": "R03",
+    "goal_status": "active",
+    "message": "Почему команда /goal просит срок?",
+    "expected": "help",
+    "recent_turns": []
+  },
+  {
+    "id": "R04",
+    "goal_status": "active",
+    "message": "Почему /next не решает мою ошибку с NULL?",
+    "expected": "ask",
+    "recent_turns": []
+  },
+  {
+    "id": "R05",
+    "goal_status": "active",
+    "message": "Покажи, что осталось повторить сегодня",
+    "expected": "review",
+    "recent_turns": []
+  },
+  {
+    "id": "R06",
+    "goal_status": "active",
+    "message": "Не хочу отменять цель, перенеси срок на пятницу",
+    "expected": "settings",
+    "recent_turns": []
+  },
+  {
+    "id": "R07",
+    "goal_status": "active",
+    "message": "Можешь показать учебный план?",
+    "expected": "roadmap",
+    "recent_turns": []
+  },
+  {
+    "id": "R08",
+    "goal_status": "active",
+    "message": "Продолжим занятие",
+    "expected": "next",
+    "recent_turns": []
+  },
+  {
+    "id": "R09",
+    "goal_status": "active",
+    "message": "Хочу пройти проверочный тест по этому уроку",
+    "expected": "quiz",
+    "recent_turns": []
+  },
+  {
+    "id": "R10",
+    "goal_status": "active",
+    "message": "Открой мои сохранённые материалы",
+    "expected": "library",
+    "recent_turns": []
+  },
+  {
+    "id": "R11",
+    "goal_status": "active",
+    "message": "Используй материалы только из курса",
+    "expected": "rules",
+    "recent_turns": []
+  },
+  {
+    "id": "R12",
+    "goal_status": "active",
+    "message": "Добавь источник https://docs.python.org/3/tutorial/",
+    "expected": "add",
+    "recent_turns": []
+  },
+  {
+    "id": "R13",
+    "goal_status": "active",
+    "message": "Поменяй оглавление курса на «Введение | Практика»",
+    "expected": "outline",
+    "recent_turns": []
+  },
+  {
+    "id": "R14",
+    "goal_status": "active",
+    "message": "Отключи напоминания о карточках",
+    "expected": "settings",
+    "recent_turns": []
+  },
+  {
+    "id": "R15",
+    "goal_status": "active",
+    "message": "Архивируй текущую цель",
+    "expected": "archive",
+    "recent_turns": []
+  },
+  {
+    "id": "R16",
+    "goal_status": "active",
+    "message": "План не построился, попробуй составить его заново",
+    "expected": "retry",
+    "recent_turns": []
+  },
+  {
+    "id": "R17",
+    "goal_status": "active",
+    "message": "Объясни разницу между LEFT JOIN и INNER JOIN",
+    "expected": "ask",
+    "recent_turns": []
+  },
+  {
+    "id": "R18",
+    "goal_status": "active",
+    "message": "А почему так происходит?",
+    "expected": "ask",
+    "recent_turns": [
+      {
+        "role": "assistant",
+        "text": "При JOIN дубликаты ключей дают несколько совпадений."
+      }
+    ]
+  },
+  {
+    "id": "R19",
+    "goal_status": null,
+    "message": "Хочу подготовиться к собеседованию на junior backend",
+    "expected": "start_goal",
+    "recent_turns": []
+  },
+  {
+    "id": "R20",
+    "goal_status": null,
+    "message": "Как тобой пользоваться?",
+    "expected": "help",
+    "recent_turns": []
+  },
+  {
+    "id": "R21",
+    "goal_status": null,
+    "message": "Запусти демонстрационный курс по NLP",
+    "expected": "demo",
+    "recent_turns": []
+  },
+  {
+    "id": "R22",
+    "goal_status": "draft",
+    "message": "Да, подтверждаю предложенный план",
+    "expected": "confirm",
+    "recent_turns": []
+  },
+  {
+    "id": "R23",
+    "goal_status": "draft",
+    "message": "Я новичок, могу заниматься два часа в неделю",
+    "expected": "none",
+    "recent_turns": []
+  },
+  {
+    "id": "R24",
+    "goal_status": "draft",
+    "message": "Собеседование 15 января",
+    "expected": "none",
+    "recent_turns": []
+  },
+  {
+    "id": "R25",
+    "goal_status": "draft",
+    "message": "Пока не архивируй цель. Как пользоваться ботом?",
+    "expected": "help",
+    "recent_turns": []
+  },
+  {
+    "id": "R26",
+    "goal_status": "active",
+    "message": "Какая разница между архивированием цели и выполнением урока в боте?",
+    "expected": "help",
+    "recent_turns": []
+  },
+  {
+    "id": "R27",
+    "goal_status": "active",
+    "message": "Покажи очередь карточек на сегодня, а не следующий урок",
+    "expected": "review",
+    "recent_turns": []
+  },
+  {
+    "id": "R28",
+    "goal_status": "active",
+    "message": "Мне интересна тема архивов ZIP. Как работает сжатие?",
+    "expected": "ask",
+    "recent_turns": []
+  },
+  {
+    "id": "R29",
+    "goal_status": "active",
+    "message": "Чем /review отличается от /quiz?",
+    "expected": "help",
+    "recent_turns": []
+  },
+  {
+    "id": "R30",
+    "goal_status": "active",
+    "message": "Не удаляй и не архивируй цель. Покажи учебный план.",
+    "expected": "roadmap",
+    "recent_turns": []
+  },
+  {
+    "id": "R31",
+    "goal_status": "active",
+    "message": "У меня открыта тема SQL, но сейчас я хочу повторить карточки, которые уже пора",
+    "expected": "review",
+    "recent_turns": []
+  },
+  {
+    "id": "R32",
+    "goal_status": "active",
+    "message": "Когда пишут «закрыть цель», что конкретно это делает в боте?",
+    "expected": "help",
+    "recent_turns": []
+  },
+  {
+    "id": "R33",
+    "goal_status": "active",
+    "message": "Напомни, какие материалы я уже добавлял",
+    "expected": "library",
+    "recent_turns": []
+  },
+  {
+    "id": "R34",
+    "goal_status": "active",
+    "message": "Где я сейчас по программе, сколько тем позади?",
+    "expected": "progress",
+    "recent_turns": []
+  },
+  {
+    "id": "R35",
+    "goal_status": "active",
+    "message": "Давай контрольные вопросы по текущему уроку, без карточек",
+    "expected": "quiz",
+    "recent_turns": []
+  },
+  {
+    "id": "R36",
+    "goal_status": "active",
+    "message": "Оставь цель. Просто отключи вечерние напоминания.",
+    "expected": "settings",
+    "recent_turns": []
+  },
+  {
+    "id": "R37",
+    "goal_status": "active",
+    "message": "Хочу заниматься по три часа в неделю вместо пяти",
+    "expected": "settings",
+    "recent_turns": []
+  },
+  {
+    "id": "R38",
+    "goal_status": "active",
+    "message": "Включи обратно внешние источники, можно искать в интернете",
+    "expected": "rules",
+    "recent_turns": []
+  },
+  {
+    "id": "R39",
+    "goal_status": "active",
+    "message": "План трогать не надо, объясни сначала, зачем нужен индекс",
+    "expected": "ask",
+    "recent_turns": []
+  },
+  {
+    "id": "R40",
+    "goal_status": "active",
+    "message": "Что идёт после сетей? Хочу увидеть порядок всех тем.",
+    "expected": "roadmap",
+    "recent_turns": []
+  },
+  {
+    "id": "R41",
+    "goal_status": "active",
+    "message": "Открывай следующий урок",
+    "expected": "next",
+    "recent_turns": []
+  },
+  {
+    "id": "R42",
+    "goal_status": "active",
+    "message": "Добавь в библиотеку https://docs.python.org/3/library/asyncio.html",
+    "expected": "add",
+    "recent_turns": []
+  },
+  {
+    "id": "R43",
+    "goal_status": "active",
+    "message": "Хочу прекратить это обучение, архивируй цель",
+    "expected": "archive",
+    "recent_turns": []
+  },
+  {
+    "id": "R44",
+    "goal_status": "active",
+    "message": "Спасибо!",
+    "expected": "none",
+    "recent_turns": []
+  },
+  {
+    "id": "R45",
+    "goal_status": "draft",
+    "message": "Нужен русский язык, уровень начальный",
+    "expected": "none",
+    "recent_turns": []
+  },
+  {
+    "id": "R46",
+    "goal_status": "draft",
+    "message": "Как я смогу изменить срок уже после подтверждения цели?",
+    "expected": "help",
+    "recent_turns": []
+  },
+  {
+    "id": "R47",
+    "goal_status": "draft",
+    "message": "Подтверждаю, можно строить план",
+    "expected": "confirm",
+    "recent_turns": []
+  },
+  {
+    "id": "R48",
+    "goal_status": null,
+    "message": "Покажи демо с курсом вероятностей",
+    "expected": "demo",
+    "recent_turns": []
+  },
+  {
+    "id": "R49",
+    "goal_status": null,
+    "message": "Хочу научиться читать чужой код на Go",
+    "expected": "start_goal",
+    "recent_turns": []
+  },
+  {
+    "id": "R50",
+    "goal_status": "active",
+    "message": "Разбери вчерашнюю ошибку: я перепутал точность и полноту",
+    "expected": "ask",
+    "recent_turns": []
+  },
+  {
+    "id": "R51",
+    "goal_status": "active",
+    "message": "Не повторение, хочу продолжить занятие с того места, где остановился",
+    "expected": "next",
+    "recent_turns": []
+  },
+  {
+    "id": "R52",
+    "goal_status": "active",
+    "message": "Добавь исключение: пропусти тему о нейросетях в плане курса",
+    "expected": "rules",
+    "recent_turns": []
+  }
+]
