@@ -1,0 +1,18 @@
+{
+  "/root/routing50_luna_first": {
+    "input_tokens": 93479,
+    "cached_input_tokens": 65792,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 593,
+    "reasoning_output_tokens": 235,
+    "total_tokens": 94072
+  },
+  "/root/routing50_luna_second": {
+    "input_tokens": 124284,
+    "cached_input_tokens": 96640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 671,
+    "reasoning_output_tokens": 193,
+    "total_tokens": 124955
+  }
+}

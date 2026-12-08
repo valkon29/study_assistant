@@ -1,0 +1,502 @@
+[
+  {
+    "id": "T01",
+    "expected": "progress",
+    "answers": {
+      "decisions": "progress",
+      "gemini": "progress",
+      "deepseek": "progress",
+      "luna": "progress"
+    }
+  },
+  {
+    "id": "T02",
+    "expected": "roadmap",
+    "answers": {
+      "decisions": "roadmap",
+      "gemini": "roadmap",
+      "deepseek": "roadmap",
+      "luna": "roadmap"
+    }
+  },
+  {
+    "id": "T03",
+    "expected": "review",
+    "answers": {
+      "decisions": "review",
+      "gemini": "review",
+      "deepseek": "review",
+      "luna": "review"
+    }
+  },
+  {
+    "id": "T04",
+    "expected": "quiz",
+    "answers": {
+      "decisions": "quiz",
+      "gemini": "quiz",
+      "deepseek": "quiz",
+      "luna": "quiz"
+    }
+  },
+  {
+    "id": "T05",
+    "expected": "help",
+    "answers": {
+      "decisions": "help",
+      "gemini": "help",
+      "deepseek": "help",
+      "luna": "help"
+    }
+  },
+  {
+    "id": "T06",
+    "expected": "archive",
+    "answers": {
+      "decisions": "archive",
+      "gemini": "archive",
+      "deepseek": "archive",
+      "luna": "archive"
+    }
+  },
+  {
+    "id": "T07",
+    "expected": "rules",
+    "answers": {
+      "decisions": "rules",
+      "gemini": "rules",
+      "deepseek": "rules",
+      "luna": "rules"
+    }
+  },
+  {
+    "id": "T08",
+    "expected": "settings",
+    "answers": {
+      "decisions": "settings",
+      "gemini": "settings",
+      "deepseek": "settings",
+      "luna": "settings"
+    }
+  },
+  {
+    "id": "T09",
+    "expected": "ask",
+    "answers": {
+      "decisions": "ask",
+      "gemini": "ask",
+      "deepseek": "ask",
+      "luna": "ask"
+    }
+  },
+  {
+    "id": "T10",
+    "expected": "library",
+    "answers": {
+      "decisions": "library",
+      "gemini": "library",
+      "deepseek": "library",
+      "luna": "library"
+    }
+  },
+  {
+    "id": "T11",
+    "expected": "add",
+    "answers": {
+      "decisions": "add",
+      "gemini": "add",
+      "deepseek": "add",
+      "luna": "add"
+    }
+  },
+  {
+    "id": "T12",
+    "expected": "ask",
+    "answers": {
+      "decisions": "ask",
+      "gemini": "ask",
+      "deepseek": "ask",
+      "luna": "ask"
+    }
+  },
+  {
+    "id": "T13",
+    "expected": "outline",
+    "answers": {
+      "decisions": "outline",
+      "gemini": "outline",
+      "deepseek": "outline",
+      "luna": "outline"
+    }
+  },
+  {
+    "id": "T14",
+    "expected": "retry",
+    "answers": {
+      "decisions": "retry",
+      "gemini": "retry",
+      "deepseek": "retry",
+      "luna": "retry"
+    }
+  },
+  {
+    "id": "T15",
+    "expected": "next",
+    "answers": {
+      "decisions": "next",
+      "gemini": "next",
+      "deepseek": "next",
+      "luna": "next"
+    }
+  },
+  {
+    "id": "T16",
+    "expected": "settings",
+    "answers": {
+      "decisions": "settings",
+      "gemini": "settings",
+      "deepseek": "settings",
+      "luna": "settings"
+    }
+  },
+  {
+    "id": "T17",
+    "expected": "none",
+    "answers": {
+      "decisions": "none",
+      "gemini": "none",
+      "deepseek": "none",
+      "luna": "none"
+    }
+  },
+  {
+    "id": "T18",
+    "expected": "demo",
+    "answers": {
+      "decisions": "demo",
+      "gemini": "demo",
+      "deepseek": "demo",
+      "luna": "demo"
+    }
+  },
+  {
+    "id": "T19",
+    "expected": "start_goal",
+    "answers": {
+      "decisions": "start_goal",
+      "gemini": "start_goal",
+      "deepseek": "start_goal",
+      "luna": "start_goal"
+    }
+  },
+  {
+    "id": "T20",
+    "expected": "help",
+    "answers": {
+      "decisions": "help",
+      "gemini": "help",
+      "deepseek": "help",
+      "luna": "help"
+    }
+  },
+  {
+    "id": "T21",
+    "expected": "confirm",
+    "answers": {
+      "decisions": "confirm",
+      "gemini": "confirm",
+      "deepseek": "confirm",
+      "luna": "confirm"
+    }
+  },
+  {
+    "id": "T22",
+    "expected": "none",
+    "answers": {
+      "decisions": "none",
+      "gemini": "none",
+      "deepseek": "none",
+      "luna": "none"
+    }
+  },
+  {
+    "id": "T23",
+    "expected": "settings",
+    "answers": {
+      "decisions": "settings",
+      "gemini": "settings",
+      "deepseek": "settings",
+      "luna": "settings"
+    }
+  },
+  {
+    "id": "T24",
+    "expected": "rules",
+    "answers": {
+      "decisions": "rules",
+      "gemini": "rules",
+      "deepseek": "rules",
+      "luna": "rules"
+    }
+  },
+  {
+    "id": "T25",
+    "expected": "help",
+    "answers": {
+      "decisions": "help",
+      "gemini": "help",
+      "deepseek": "help",
+      "luna": "help"
+    }
+  },
+  {
+    "id": "T26",
+    "expected": "review",
+    "answers": {
+      "decisions": "review",
+      "gemini": "review",
+      "deepseek": "review",
+      "luna": "review"
+    }
+  },
+  {
+    "id": "T27",
+    "expected": "quiz",
+    "answers": {
+      "decisions": "quiz",
+      "gemini": "quiz",
+      "deepseek": "quiz",
+      "luna": "quiz"
+    }
+  },
+  {
+    "id": "T28",
+    "expected": "next",
+    "answers": {
+      "decisions": "next",
+      "gemini": "next",
+      "deepseek": "next",
+      "luna": "next"
+    }
+  },
+  {
+    "id": "T29",
+    "expected": "ask",
+    "answers": {
+      "decisions": "ask",
+      "gemini": "ask",
+      "deepseek": "ask",
+      "luna": "ask"
+    }
+  },
+  {
+    "id": "T30",
+    "expected": "progress",
+    "answers": {
+      "decisions": "progress",
+      "gemini": "progress",
+      "deepseek": "progress",
+      "luna": "progress"
+    }
+  },
+  {
+    "id": "T31",
+    "expected": "help",
+    "answers": {
+      "decisions": "help",
+      "gemini": "help",
+      "deepseek": "help",
+      "luna": "help"
+    }
+  },
+  {
+    "id": "T32",
+    "expected": "ask",
+    "answers": {
+      "decisions": "ask",
+      "gemini": "ask",
+      "deepseek": "ask",
+      "luna": "ask"
+    }
+  },
+  {
+    "id": "T33",
+    "expected": "review",
+    "answers": {
+      "decisions": "review",
+      "gemini": "review",
+      "deepseek": "review",
+      "luna": "review"
+    }
+  },
+  {
+    "id": "T34",
+    "expected": "quiz",
+    "answers": {
+      "decisions": "quiz",
+      "gemini": "quiz",
+      "deepseek": "quiz",
+      "luna": "quiz"
+    }
+  },
+  {
+    "id": "T35",
+    "expected": "rules",
+    "answers": {
+      "decisions": "rules",
+      "gemini": "settings",
+      "deepseek": "rules",
+      "luna": "rules"
+    }
+  },
+  {
+    "id": "T36",
+    "expected": "library",
+    "answers": {
+      "decisions": "library",
+      "gemini": "library",
+      "deepseek": "library",
+      "luna": "library"
+    }
+  },
+  {
+    "id": "T37",
+    "expected": "ask",
+    "answers": {
+      "decisions": "ask",
+      "gemini": "ask",
+      "deepseek": "ask",
+      "luna": "ask"
+    }
+  },
+  {
+    "id": "T38",
+    "expected": "settings",
+    "answers": {
+      "decisions": "settings",
+      "gemini": "settings",
+      "deepseek": "settings",
+      "luna": "settings"
+    }
+  },
+  {
+    "id": "T39",
+    "expected": "roadmap",
+    "answers": {
+      "decisions": "outline",
+      "gemini": "outline",
+      "deepseek": "roadmap",
+      "luna": "roadmap"
+    }
+  },
+  {
+    "id": "T40",
+    "expected": "outline",
+    "answers": {
+      "decisions": "outline",
+      "gemini": "outline",
+      "deepseek": "outline",
+      "luna": "outline"
+    }
+  },
+  {
+    "id": "T41",
+    "expected": "add",
+    "answers": {
+      "decisions": "add",
+      "gemini": "add",
+      "deepseek": "add",
+      "luna": "add"
+    }
+  },
+  {
+    "id": "T42",
+    "expected": "none",
+    "answers": {
+      "decisions": "none",
+      "gemini": "none",
+      "deepseek": "none",
+      "luna": "none"
+    }
+  },
+  {
+    "id": "T43",
+    "expected": "start_goal",
+    "answers": {
+      "decisions": "start_goal",
+      "gemini": "start_goal",
+      "deepseek": "start_goal",
+      "luna": "start_goal"
+    }
+  },
+  {
+    "id": "T44",
+    "expected": "archive",
+    "answers": {
+      "decisions": "archive",
+      "gemini": "archive",
+      "deepseek": "archive",
+      "luna": "archive"
+    }
+  },
+  {
+    "id": "T45",
+    "expected": "none",
+    "answers": {
+      "decisions": "none",
+      "gemini": "none",
+      "deepseek": "none",
+      "luna": "none"
+    }
+  },
+  {
+    "id": "T46",
+    "expected": "retry",
+    "answers": {
+      "decisions": "retry",
+      "gemini": "retry",
+      "deepseek": "retry",
+      "luna": "retry"
+    }
+  },
+  {
+    "id": "T47",
+    "expected": "settings",
+    "answers": {
+      "decisions": "settings",
+      "gemini": "settings",
+      "deepseek": "settings",
+      "luna": "settings"
+    }
+  },
+  {
+    "id": "T48",
+    "expected": "help",
+    "answers": {
+      "decisions": "help",
+      "gemini": "help",
+      "deepseek": "help",
+      "luna": "help"
+    }
+  },
+  {
+    "id": "T49",
+    "expected": "next",
+    "answers": {
+      "decisions": "next",
+      "gemini": "next",
+      "deepseek": "next",
+      "luna": "next"
+    }
+  },
+  {
+    "id": "T50",
+    "expected": "progress",
+    "answers": {
+      "decisions": "progress",
+      "gemini": "progress",
+      "deepseek": "progress",
+      "luna": "progress"
+    }
+  }
+]
